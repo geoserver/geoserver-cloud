@@ -116,13 +116,12 @@ curl -sS -u "$AUTH" -X POST -H "Content-type: text/xml" -d @- \
     <entry key="layer-grouping">file</entry>
     <entry key="storage.provider">s3</entry>
     <entry key="storage.s3.region">us-east-1</entry>
-    <entry key="storage.s3.use-default-credentials-provider">true</entry>
   </connectionParameters>
 </dataStore>
 EOF
 ```
 
-With `use-default-credentials-provider=true` the pods authenticate through the AWS default credential chain: environment variables, web identity token (IRSA on EKS), the shared credentials file, or the instance profile. The store configuration holds no secrets. For a public bucket use `storage.s3.anonymous=true` instead; static keys through `storage.s3.aws-access-key-id` and `storage.s3.aws-secret-access-key` also work, at the cost of credentials inside the catalog.
+Without credential parameters, the pods authenticate through the AWS default credential chain: environment variables, web identity token (IRSA on EKS), the shared credentials file, or the instance profile. The store configuration holds no secrets. For a public bucket use `storage.s3.anonymous=true` instead; static keys through `storage.s3.aws-access-key-id` and `storage.s3.aws-secret-access-key` also work, at the cost of credentials inside the catalog.
 
 !!! note "S3-compatible services"
     For MinIO, Cloudflare R2, DigitalOcean Spaces, or any other S3-compatible service, add `storage.s3.endpoint` with the service root (for example `http://minio:9000`). Setting an endpoint turns on path-style addressing automatically; `storage.s3.force-path-style` overrides that if needed.
@@ -144,29 +143,30 @@ The parquetry extension also adds `geoparquet` and `arrow-ipc` as WFS GetFeature
 
 ## Storage configuration properties
 
-`storage.provider` selects the storage backend: `s3`, `azure`, `gcs`, `http`, or `file`. When absent, the backend is inferred from the `geoparquet` URI; set it explicitly for `https://` URIs, which several backends can serve, and in general to make intent explicit.
+`storage.provider` selects the storage backend: `s3`, `azure`, `gcs`, `http`, or `file`. When absent, the scheme of the `geoparquet` URI selects it: `s3://`, `az://`, `gs://`, and `file://` open the matching backend, and `http(s)://` opens the HTTP backend. Set it to read an S3, Azure, or Google Cloud Storage bucket through an `https://` URL.
 
-`storage.caching.enabled` (default `true`) caches byte ranges in memory, cutting repeated reads against remote storage. It has no effect for local files.
+`storage.caching.enabled` (default `false`) caches byte ranges in memory, cutting repeated reads against remote storage. It has no effect for local files.
 
 ### S3
 
-URI forms: `s3://bucket/path/`, or an `https://` URL of the service.
+URI forms: `s3://bucket/path/`, or an `https://` URL of the service with `storage.provider=s3`.
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `storage.s3.region` | from environment | Region for the AWS SDK; falls back to `aws.region`, `AWS_REGION`, the AWS config files, then EC2 metadata |
+| `storage.s3.region` | `us-east-1` | Region of the bucket. Without it, the store takes the region named in an `https://` URL of the bucket, then `us-east-1`. The store does not read `AWS_REGION` or the AWS config files |
 | `storage.s3.endpoint` | AWS | Service root of an S3-compatible service (for example `http://minio:9000`); implies path-style addressing |
-| `storage.s3.force-path-style` | `true` | Path-style (`host/bucket/key`) vs virtual-hosted-style addressing |
-| `storage.s3.use-default-credentials-provider` | `false` | Authenticate through the AWS default credential chain (env vars, web identity token, credentials file, container or instance credentials) |
-| `storage.s3.default-credentials-profile` | `default` | Named profile to use with the default credential chain |
+| `storage.s3.force-path-style` | automatic | `true` for path-style addressing (`host/bucket/key`), `false` for virtual-hosted style. Without it, path style with an endpoint override and virtual-hosted style on AWS |
+| `storage.s3.default-credentials-profile` | none | Profile of the AWS credentials or config file; requests use that profile alone |
 | `storage.s3.aws-access-key-id` | none | Static access key; requires the secret key |
 | `storage.s3.aws-secret-access-key` | none | Static secret key; requires the access key |
 | `storage.s3.anonymous` | `false` | Unsigned requests for public buckets; takes precedence over all other credential options |
 | `storage.s3.requester-pays` | `false` | Send `x-amz-request-payer` for Requester Pays buckets; needs real credentials, incompatible with `anonymous` |
 
+Without `anonymous`, static keys, or a profile, requests authenticate through the AWS default credential chain: system properties, environment variables, a web identity token, the profile named by `AWS_PROFILE` (or `default`), container credentials, then the instance profile.
+
 ### Azure Blob Storage
 
-URI forms: `az://account/container/path`, `https://<account>.blob.core.windows.net/container/path`, `abfs(s)://`.
+URI forms: `az://account/container/path`, `abfs(s)://`, or `https://<account>.blob.core.windows.net/container/path` with `storage.provider=azure`.
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
@@ -183,15 +183,15 @@ URI forms: `az://account/container/path`, `https://<account>.blob.core.windows.n
 
 ### Google Cloud Storage
 
-URI form: `https://storage.googleapis.com/bucket/path`.
+URI forms: `gs://bucket/path`, or `https://storage.googleapis.com/bucket/path` with `storage.provider=gcs`.
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `storage.gcs.default-credentials-chain` | `false` | Authenticate through Application Default Credentials |
+| `storage.gcs.anonymous` | `false` | Unsigned requests, for public buckets and emulators. Without it, Application Default Credentials authenticate the requests, and a store fails to open when none are found |
 | `storage.gcs.project-id` | from environment | Project id; falls back to `GOOGLE_CLOUD_PROJECT` and the other standard sources |
 | `storage.gcs.quota-project-id` | none | Project billed for quota purposes |
 | `storage.gcs.user-project` | none | Project billed for Requester Pays buckets; requires authenticated credentials |
-| `storage.gcs.endpoint` | public Google | Endpoint override for GCS-compatible servers (for example `fake-gcs-server`); authentication defaults to anonymous when set |
+| `storage.gcs.endpoint` | public Google | Endpoint override for GCS-compatible servers (for example `fake-gcs-server`); credentials follow `storage.gcs.anonymous`, and an emulator needs it set to `true` |
 
 ### HTTP
 
