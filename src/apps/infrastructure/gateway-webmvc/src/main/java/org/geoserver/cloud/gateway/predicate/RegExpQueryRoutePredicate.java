@@ -5,10 +5,13 @@
 
 package org.geoserver.cloud.gateway.predicate;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.geoserver.cloud.gateway.filter.OwsBodyServiceFilter;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.function.RequestPredicate;
 import org.springframework.web.servlet.function.ServerRequest;
@@ -22,6 +25,9 @@ import org.springframework.web.servlet.function.ServerRequest;
  *
  * <p>If {@code valueRegexp} is blank, only the presence of a matching parameter name is required. Otherwise, at least
  * one value of the matched parameter must also match {@code valueRegexp}.
+ *
+ * <p>A POST request to an {@code /ows} endpoint can name its service in the body. {@link OwsBodyServiceFilter} finds it
+ * when the query string names none, and this predicate matches it as the {@code service} parameter.
  *
  * <p>Instances are created via {@link GeoServerGatewayRequestPredicates#regExpQuery(String, String)} for YAML route
  * configuration:
@@ -50,7 +56,7 @@ class RegExpQueryRoutePredicate implements RequestPredicate {
     @Override
     public boolean test(ServerRequest request) {
         boolean matchNameOnly = !StringUtils.hasText(valueRegexp);
-        Map<String, String[]> parameterMap = request.servletRequest().getParameterMap();
+        Map<String, String[]> parameterMap = requestParameters(request);
         Set<String> parameterNames = parameterMap.keySet();
         Optional<String> paramName = parameterNames.stream()
                 .filter(name -> name.matches(paramRegexp))
@@ -64,5 +70,18 @@ class RegExpQueryRoutePredicate implements RequestPredicate {
         }
         String[] values = parameterMap.get(paramName.get());
         return values != null && Arrays.stream(values).anyMatch(v -> v != null && v.matches(valueRegexp));
+    }
+
+    /** The query parameters, and the service named in the body of an OWS POST request when the query names none. */
+    private static Map<String, String[]> requestParameters(ServerRequest request) {
+        HttpServletRequest servletRequest = request.servletRequest();
+        Map<String, String[]> queryParameters = servletRequest.getParameterMap();
+        Object bodyService = servletRequest.getAttribute(OwsBodyServiceFilter.SERVICE_ATTRIBUTE);
+        if (bodyService == null) {
+            return queryParameters;
+        }
+        Map<String, String[]> parameters = new LinkedHashMap<>(queryParameters);
+        parameters.put(OwsBodyServiceFilter.SERVICE_PARAMETER, new String[] {bodyService.toString()});
+        return parameters;
     }
 }
