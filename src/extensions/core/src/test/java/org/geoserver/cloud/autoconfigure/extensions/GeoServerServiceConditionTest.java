@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.mock.env.MockEnvironment;
 
 class GeoServerServiceConditionTest {
 
@@ -105,6 +106,31 @@ class GeoServerServiceConditionTest {
     void explicitEmptyListDisablesEverything() {
         runner.withPropertyValues("geoserver.services=")
                 .run(context -> assertThat(context).doesNotHaveBean("wmsMarker"));
+    }
+
+    // The same rules, asked at run time
+    @Test
+    void isServiceEnabled_byList() {
+        MockEnvironment environment = new MockEnvironment().withProperty("geoserver.services", "wms, WFS");
+
+        assertThat(GeoServerServiceCondition.isServiceEnabled("wms", environment))
+                .isTrue();
+        assertThat(GeoServerServiceCondition.isServiceEnabled("WFS", environment))
+                .isTrue();
+        assertThat(GeoServerServiceCondition.isServiceEnabled("wcs", environment))
+                .isFalse();
+    }
+
+    @Test
+    void isServiceEnabled_flagWinsOverList() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("geoserver.services", "all")
+                .withProperty("geoserver.service.wms.enabled", "false");
+
+        assertThat(GeoServerServiceCondition.isServiceEnabled("wms", environment))
+                .isFalse();
+        assertThat(GeoServerServiceCondition.isServiceEnabled("wfs", environment))
+                .isTrue();
     }
 
     private final ApplicationContextRunner wmsAndWfsRunner =
