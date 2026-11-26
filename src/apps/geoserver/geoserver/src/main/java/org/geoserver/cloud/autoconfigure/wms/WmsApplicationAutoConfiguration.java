@@ -8,9 +8,11 @@ package org.geoserver.cloud.autoconfigure.wms;
 import org.geoserver.cloud.autoconfigure.extensions.ConditionalOnGeoServerWMS;
 import org.geoserver.cloud.autoconfigure.gwc.integration.WMSIntegrationAutoConfiguration;
 import org.geoserver.config.GeoServer;
+import org.geoserver.configuration.core.main.OWSUrlMappingConfiguration;
 import org.geoserver.configuration.core.wms.WMS11Configuration;
 import org.geoserver.configuration.core.wms.WMS13Configuration;
 import org.geoserver.configuration.core.wms.WMSCoreConfiguration;
+import org.geoserver.configuration.core.wms.WMSUrlMappingConfiguration;
 import org.geoserver.configuration.core.wms.WmsGmlConfiguration;
 import org.geoserver.wfs.xml.FeatureTypeSchemaBuilder;
 import org.geoserver.wfs.xml.GML3OutputFormat;
@@ -26,11 +28,20 @@ import org.springframework.context.annotation.Import;
  * @see WMS11Configuration
  * @see WMS13Configuration
  * @see WmsGmlConfiguration
+ * @see WMSUrlMappingConfiguration
+ * @see OWSUrlMappingConfiguration
  */
 // auto-configure before GWC's wms-integration to avoid it precluding to load beans from jar:gs-wms-.*
 @AutoConfiguration(before = WMSIntegrationAutoConfiguration.class)
 @ConditionalOnGeoServerWMS
-@Import({WMSCoreConfiguration.class, WMS11Configuration.class, WMS13Configuration.class, WmsGmlConfiguration.class})
+@Import({
+    WMSCoreConfiguration.class,
+    WMS11Configuration.class,
+    WMS13Configuration.class,
+    WmsGmlConfiguration.class,
+    WMSUrlMappingConfiguration.class,
+    OWSUrlMappingConfiguration.class
+})
 @SuppressWarnings("java:S1118") // Suppress SonarLint warning, constructor needs to be public
 public class WmsApplicationAutoConfiguration {
 

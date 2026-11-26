@@ -11,12 +11,20 @@ import org.geoserver.wms.WMS;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 /**
  * Boots a handful of role combinations to verify {@code geoserver.services} keeps unselected services out of the
@@ -26,8 +34,9 @@ import org.springframework.test.context.DynamicPropertySource;
  *
  * <p>The web UI's admin pages for the wms, wfs, wcs and wps services (see {@code WebWmsAutoConfiguration} and its
  * siblings) each import that service's full core configuration to power their settings pages, independently of whether
- * the corresponding OWS service is in {@code geoserver.services}. A webui-only role therefore still answers OWS
- * requests for those four services; only the REST API and GWC, which have no such admin-page shortcut, are absent.
+ * the corresponding OWS service is in {@code geoserver.services}. A webui-only role has the beans of those four
+ * services without their endpoints, and rejects the requests for OGC API Features, loaded for the link of the home
+ * page; the REST API and the GWC endpoints, which have no such admin-page shortcut, are absent.
  */
 class RoleIsolationTest {
 
@@ -57,6 +66,25 @@ class RoleIsolationTest {
             assertThat(context.containsBean("restRequestPathInfoFilter")).isFalse();
             assertThat(context.getBeansOfType(WMS.class)).isNotEmpty();
         }
+
+        // The ows endpoint of an application running an OWS service answers the service exception for the others
+        @Test
+        void otherOwsServiceRejected() throws Exception {
+            MockHttpServletRequestBuilder getCapabilities =
+                    MockMvcRequestBuilders.get("/ows").param("service", "WFS").param("request", "GetCapabilities");
+
+            MvcResult result = mockMvc(context).perform(getCapabilities).andReturn();
+
+            String response = result.getResponse().getContentAsString();
+            assertThat(response).contains("No service: ( WFS )");
+        }
+
+        // WMS has GeoWebCache to serve tiled requests, and does not answer at the GeoWebCache endpoints
+        @ParameterizedTest
+        @ValueSource(strings = {"/gwc/service/wmts", "/gwc/rest/layers.json", "/wfs"})
+        void otherEndpointsNotServed(String path) throws Exception {
+            assertNotFound(context, path);
+        }
     }
 
     @Nested
@@ -78,6 +106,20 @@ class RoleIsolationTest {
             assertThat(context.containsBean("restRequestPathInfoFilter")).isFalse();
             assertThat(context.containsBean("gwcDispatcherController")).isFalse();
         }
+
+        // The web UI has the beans of the OWS services and of GeoWebCache for its pages, without their endpoints
+        @ParameterizedTest
+        @ValueSource(strings = {"/ows", "/wms", "/wfs", "/wcs", "/wps", "/gwc/service/wmts", "/gwc/rest/layers.json"})
+        void serviceEndpointsNotServed(String path) throws Exception {
+            assertNotFound(context, path);
+        }
+
+        // The web UI has the OGC API Features service for the link of its home page, and does not answer its requests
+        @ParameterizedTest
+        @ValueSource(strings = {"/ogc/features/v1", "/ogc/features/v1/collections"})
+        void ogcApiRequestsRejected(String path) throws Exception {
+            assertNotFound(context, path);
+        }
     }
 
     @Nested
@@ -97,5 +139,19 @@ class RoleIsolationTest {
             assertThat(context.getBeansOfType(WMS.class)).isNotEmpty();
             assertThat(context.containsBean("restRequestPathInfoFilter")).isTrue();
         }
+    }
+
+    private static void assertNotFound(ApplicationContext context, String path) throws Exception {
+        MockHttpServletRequestBuilder getCapabilities =
+                MockMvcRequestBuilders.get(path).param("request", "GetCapabilities");
+
+        MvcResult result = mockMvc(context).perform(getCapabilities).andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(404);
+    }
+
+    private static MockMvc mockMvc(ApplicationContext context) {
+        return MockMvcBuilders.webAppContextSetup((WebApplicationContext) context)
+                .build();
     }
 }

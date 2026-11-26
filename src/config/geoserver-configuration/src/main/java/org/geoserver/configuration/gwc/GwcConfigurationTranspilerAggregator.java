@@ -11,6 +11,7 @@ import org.geoserver.spring.config.annotations.TranspileXmlConfig;
 /**
  * @see GwcCoreContextConfiguration
  * @see GwcGeoServerContextConfiguration
+ * @see GwcServiceUrlMappingConfiguration
  * @see GwcDiskQuotaContextConfiguration
  * @see GwcRestConfiguration
  * @see GwcDiskQuotaRestConfiguration
@@ -36,8 +37,20 @@ import org.geoserver.spring.config.annotations.TranspileXmlConfig;
             "gwcTransactionListener",
             "gwcWMSExtendedCapabilitiesProvider",
             "gwcInitializer",
-            "gwcGeoServervConfigPersister"
+            "gwcGeoServervConfigPersister",
+            // contributed by GwcServiceUrlMappingConfiguration to the applications running the gwc service
+            "gwcServiceDispatcherMapping"
         })
+@TranspileXmlConfig(
+        locations = "jar:gs-gwc-[0-9]+.*!/geowebcache-geoserver-context.xml",
+        targetClass = "GwcServiceUrlMappingConfiguration",
+        publicAccess = true,
+        /*
+         * The URL mapping of the GeoWebCache service endpoints, /gwc/service. An application can host GeoWebCache
+         * without answering its service requests: WMS serves tiled requests with it, and the web UI and the REST API
+         * keep the tile layers in sync with the catalog.
+         */
+        includes = "gwcServiceDispatcherMapping")
 @TranspileXmlConfig(
         locations = "jar:gs-gwc-[0-9]+.*!/geowebcache-core-context.xml",
         targetClass = "GwcCoreContextConfiguration",

@@ -107,6 +107,17 @@ abstract class RestConfigApplicationTest {
         assertThat(context.containsBean("gwcCatalogConfiguration")).isTrue();
     }
 
+    // The REST API has GeoWebCache for the tile layers to follow the catalog, without the GeoWebCache endpoints
+    @ParameterizedTest
+    @ValueSource(strings = {"/gwc/rest/layers.json", "/gwc/service/wmts?request=GetCapabilities"})
+    void gwcEndpointsNotServed(String uri) {
+        TestRestTemplate admin = restTemplate.withBasicAuth("admin", "geoserver");
+
+        ResponseEntity<String> response = admin.getForEntity(uri, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(NOT_FOUND);
+    }
+
     @Test
     void tileLayerFollowsCatalogLifecycle(@TempDir Path storeDirectory) throws IOException {
         GWC gwc = context.getBean("gwcFacade", GWC.class);

@@ -13,6 +13,8 @@ import org.geoserver.cloud.autoconfigure.extensions.test.ConditionalTestAutoConf
 import org.geoserver.cloud.geoserver.GeoServerApplication;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -20,6 +22,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -60,6 +64,27 @@ class WpsApplicationTest {
         String caps = restTemplate.getForObject(url, String.class);
         Map<String, String> nscontext = Map.of("wps", "http://www.opengis.net/wps/1.0.0");
         XmlAssert.assertThat(caps).withNamespaceContext(nscontext).hasXPath("/wps:Capabilities");
+    }
+
+    // WPS needs the WCS beans, and does not answer WCS requests with them
+    @Test
+    void wcsRequestRejected(@LocalServerPort int servicePort) {
+        String url = "http://localhost:%d/ows?SERVICE=WCS&REQUEST=GetCapabilities".formatted(servicePort);
+
+        String response = restTemplate.getForObject(url, String.class);
+
+        assertThat(response).contains("ExceptionReport").contains("No service: ( WCS )");
+    }
+
+    // WPS needs the WCS and WFS beans, without their endpoints
+    @ParameterizedTest
+    @ValueSource(strings = {"wcs", "wfs"})
+    void otherEndpointsNotServed(String endpoint, @LocalServerPort int servicePort) {
+        String url = "http://localhost:%d/%s?REQUEST=GetCapabilities".formatted(servicePort, endpoint);
+
+        ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     /**
