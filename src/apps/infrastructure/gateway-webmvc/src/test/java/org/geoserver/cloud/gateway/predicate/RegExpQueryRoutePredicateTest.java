@@ -8,6 +8,7 @@ package org.geoserver.cloud.gateway.predicate;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import org.geoserver.cloud.gateway.filter.OwsBodyServiceFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.servlet.function.RequestPredicate;
@@ -68,6 +69,30 @@ class RegExpQueryRoutePredicateTest {
     @Test
     void emptyValueRegexp_nameOnly() {
         assertThat(matches("service", "", "service", "wfs")).isTrue();
+    }
+
+    // An OWS POST request can name its service in the body, where OwsBodyServiceFilter finds it
+    @Test
+    void bodyService_match() {
+        assertThat(matchesBodyService("(?i:service)", "(?i:wfs)", "WFS")).isTrue();
+    }
+
+    @Test
+    void bodyService_valueMismatch() {
+        assertThat(matchesBodyService("(?i:service)", "(?i:wms)", "WFS")).isFalse();
+    }
+
+    @Test
+    void bodyService_otherParameter() {
+        assertThat(matchesBodyService("(?i:request)", null, "WFS")).isFalse();
+    }
+
+    private boolean matchesBodyService(String paramRegexp, String valueRegexp, String bodyService) {
+        RequestPredicate predicate = GeoServerGatewayRequestPredicates.regExpQuery(paramRegexp, valueRegexp);
+        MockHttpServletRequest mockRequest = new MockHttpServletRequest("POST", "/ows");
+        mockRequest.setAttribute(OwsBodyServiceFilter.SERVICE_ATTRIBUTE, bodyService);
+        ServerRequest request = ServerRequest.create(mockRequest, List.of());
+        return predicate.test(request);
     }
 
     private boolean matches(String paramRegexp, String valueRegexp, String paramName, String paramValue) {

@@ -99,6 +99,12 @@ predicates:
 
 If the value regex is omitted or blank, only the presence of a matching parameter name is required.
 
+A POST request to an `/ows` endpoint can name its service in the body instead of the query string: in a form
+field, or in the `service` attribute of the request element of an XML document. When the query string names
+no service, the gateway reads it from the body and `RegExpQuery` matches it as the `service` parameter. The
+gateway reads the first 8 KB of an XML body for that, and forwards the request unchanged. When the query
+string names a service, the body is not read.
+
 ## Backend Response Content-Type
 
 Spring Cloud Gateway Server MVC parses the `Content-Type` of every proxied response to decide whether to
