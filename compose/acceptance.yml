@@ -136,3 +136,9 @@ services:
         limits:
           cpus: "1.0"
           memory: 2G
+  # The acceptance tests do not use the sample OpenID Connect provider. Compose downloads the image of a
+  # service without replicas too, unless its pull policy says never.
+  keycloak:
+    pull_policy: never
+    deploy:
+      replicas: 0

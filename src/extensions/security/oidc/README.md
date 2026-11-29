@@ -131,12 +131,17 @@ The upstream `applicationContext.xml` files are transpiled at build time by
 - `OidcWebUIApplicationIT`: boots the `GeoServerApplication` as the webui service with its default
   settings and a Keycloak Testcontainer. It adds an OIDC filter to the `web` chain, and logs in the
   way a browser does: the login button of the web UI, the Keycloak login form, the callback, and
-  the user name shown by the web UI. Runs under Maven Failsafe (`mvn verify`) and skips when Docker
-  is unavailable.
+  the user name shown by the web UI. It also logs in a user with a realm role mapped to
+  `ROLE_ADMINISTRATOR` by the role converter of the filter, and checks the link to the security
+  pages. Runs under Maven Failsafe (`mvn verify`) and skips when Docker is unavailable.
 - `OidcBearerTokenIT`: boots the `GeoServerApplication` as the wms service with a Keycloak
   Testcontainer, and sends access tokens to `GetCapabilities`, restricted to a realm role. It covers
   a request without a token, a token with the role, a token without it, and a forged token. Runs
   under Maven Failsafe and skips when Docker is unavailable.
+
+Both integration tests import the realm of the development composition,
+`compose/keycloak/geoserver-realm.json`. The pom of the application module adds it to the test
+classpath.
 
 ## Known Limitations
 

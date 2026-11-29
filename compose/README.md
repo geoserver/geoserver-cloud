@@ -50,6 +50,84 @@ You can pass additional docker compose parameters to either script. For example:
 ./datadir down
 ```
 
+## OpenID Connect with Keycloak
+
+Both compositions start a [Keycloak](https://www.keycloak.org/) server, to try the OpenID Connect login and the Bearer tokens of GeoServer Cloud without setting up an identity provider:
+
+- **Address**: http://localhost:8180. The administration console accepts `admin` / `admin`.
+- **Realm**: `geoserver`, imported from [keycloak/geoserver-realm.json](keycloak/geoserver-realm.json) when the container is created.
+- **Client**: `geoserver`, with the secret `geoserver-secret`.
+- **Users**: the passwords are the user names.
+
+| User | Realm role |
+|---|---|
+| `alice` | `wms-reader` |
+| `bob` | none |
+| `gsadmin` | `geoserver-admin` |
+
+The acceptance compositions do not start Keycloak.
+
+### Create the GeoServer Filter
+
+GeoServer does not use Keycloak until an administrator creates an authentication filter for it. The [OpenID Connect guide](../docs/src/user-guide/openid-connect.md) describes the form. These are the values for this Keycloak:
+
+1. Open http://localhost:9090/geoserver/cloud/web/ and log in as `admin` / `geoserver`.
+2. Go to **Security > Authentication**, and add an authentication filter of type **OpenID Connect Login**. Name it `openid-connect`.
+3. Check the **Redirect Base URI**: `http://localhost:9090/geoserver/cloud/`.
+4. Select the OpenID Connect provider, and enter the **Client ID** `geoserver` and the **Client Secret** `geoserver-secret`.
+5. Enter `preferred_username` as the **User name attribute**.
+6. Enter `http://keycloak:8080/realms/geoserver/.well-known/openid-configuration` as the **OpenID Discovery document**, and click **Discover**. The web UI reads the document from its container, and `localhost:8180` does not answer there. In the document read at `keycloak:8080`, the endpoints for the browser are at `localhost:8180` and the endpoints called by GeoServer are at `keycloak:8080`.
+7. Replace the **Scopes** with `openid profile email`. **Discover** fills in all the scopes supported by Keycloak, and one of them is `offline_access`. The users of this realm do not have the role for offline tokens, and Keycloak refuses their login.
+8. Under **Advanced Settings**, uncheck **Force Access Token URI HTTPS Secured Protocol** and **Force User Authorization URI HTTPS Secured Protocol**. This Keycloak listens on plain HTTP.
+9. Select **Access Token** as the role source, and enter `realm_access.roles` as the **JSON Path** of the roles.
+10. Enter the role converter map:
+
+    ```
+    geoserver-admin=ROLE_ADMINISTRATOR;geoserver-admin=ADMIN;wms-reader=ROLE_WMS_READER
+    ```
+
+    The administrator role has two entries. The web UI asks for `ROLE_ADMINISTRATOR`. The default rules of the REST API ask for `ROLE_ADMINISTRATOR` on the data directory backend and for `ADMIN` on the PostgreSQL backend.
+11. Save.
+
+Then, under **Security > Authentication**, open each of these filter chains, add `openid-connect` before `anonymous`, and close it:
+
+- `web`, for the login to the web UI;
+- `default`, for Bearer tokens on the OGC services;
+- `rest`, for Bearer tokens on the REST API.
+
+Save the **Authentication** page afterwards: closing a chain does not store the change.
+
+The login menu of the web UI then shows a button for Keycloak, and `gsadmin` gets the administration pages. A Keycloak user named `admin` gets no roles, unless the filter has **Allow the provider to log in the built-in "admin" account** checked.
+
+### Bearer Tokens
+
+An API client asks Keycloak for a token and sends it with each request:
+
+```bash
+token() {
+  curl -s http://localhost:8180/realms/geoserver/protocol/openid-connect/token \
+    -d grant_type=password -d client_id=geoserver -d client_secret=geoserver-secret \
+    -d username="$1" -d password="$1" | jq -r .access_token
+}
+
+# REST API: 200 for gsadmin, 403 for alice
+curl -H "Authorization: Bearer $(token gsadmin)" http://localhost:9090/geoserver/cloud/rest/workspaces.json
+
+# OGC services
+curl -H "Authorization: Bearer $(token alice)" \
+  "http://localhost:9090/geoserver/cloud/wms?service=WMS&request=GetCapabilities"
+```
+
+A container of the composition asks for its tokens at `http://keycloak:8080`. GeoServer accepts the tokens of both addresses.
+
+To see the realm roles at work on the OGC services, add a service rule under **Security > Services**, for example `wms.GetCapabilities` for `ROLE_WMS_READER`. A token of `alice` then gets the capabilities. Requests without that role get 403, the ones of an administrator included.
+
+### Changing the Keycloak Setup
+
+- **Port**: `KEYCLOAK_PORT` in `.env` sets the port of Keycloak on this machine. The addresses for the browser follow it: repeat steps 6 and 7 in a filter created before the change.
+- **Administration console**: Keycloak keeps its data in the container. Changes made in the console are lost when the container is removed.
+- **Realm file**: Keycloak imports the file only when it does not have the realm yet. After editing it, recreate the container with `./pgconfig up -d --force-recreate keycloak`, or the same with `./datadir`.
+
 ## Monitoring with Prometheus and Grafana
 
 To enable monitoring, add the `monitoring.yml` overlay file:

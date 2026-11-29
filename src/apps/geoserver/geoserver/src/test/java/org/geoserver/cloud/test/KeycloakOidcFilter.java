@@ -14,8 +14,10 @@ import org.geoserver.security.oauth2.config.GeoServerOAuth2LoginFilterConfig;
 import org.geoserver.security.oauth2.login.GeoServerOAuth2LoginAuthenticationFilter;
 
 /**
- * Configures an OIDC filter for the {@code geoserver} realm of {@code keycloak/geoserver-realm.json}, as an
- * administrator does in the web UI. In the realm, the passwords of the users are their user names.
+ * Configures an OIDC filter for the {@code geoserver} realm of the development composition, as an administrator does in
+ * the web UI. The realm file is {@code compose/keycloak/geoserver-realm.json}, and the pom of this module puts it on
+ * the test classpath as {@code keycloak/geoserver-realm.json}. In the realm, the passwords of the users are their user
+ * names.
  */
 public final class KeycloakOidcFilter {
 

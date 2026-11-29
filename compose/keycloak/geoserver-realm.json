@@ -6,7 +6,11 @@
     "realm": [
       {
         "name": "wms-reader",
-        "description": "Reads the WMS capabilities in the integration tests"
+        "description": "Sample role for access rules, such as a service rule on WMS GetCapabilities"
+      },
+      {
+        "name": "geoserver-admin",
+        "description": "Administrators of GeoServer, through the role converter of the filter"
       }
     ]
   },
@@ -63,6 +67,24 @@
         }
       ],
       "realmRoles": []
+    },
+    {
+      "username": "gsadmin",
+      "enabled": true,
+      "email": "gsadmin@example.com",
+      "emailVerified": true,
+      "firstName": "Gina",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "gsadmin",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "geoserver-admin"
+      ]
     }
   ]
 }
