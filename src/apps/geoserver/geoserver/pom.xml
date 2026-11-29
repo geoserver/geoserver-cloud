@@ -255,6 +255,16 @@
     </dependency>
   </dependencies>
   <build>
+    <testResources>
+      <testResource>
+        <directory>src/test/resources</directory>
+      </testResource>
+      <testResource>
+        <!-- the Keycloak realm of the development composition, imported by the OIDC integration tests -->
+        <targetPath>keycloak</targetPath>
+        <directory>${maven.multiModuleProjectDirectory}/compose/keycloak</directory>
+      </testResource>
+    </testResources>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>

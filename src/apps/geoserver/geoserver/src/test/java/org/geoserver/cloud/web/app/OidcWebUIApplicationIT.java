@@ -25,6 +25,8 @@ import org.geoserver.cloud.test.KeycloakOidcFilter;
 import org.geoserver.platform.ModuleStatus;
 import org.geoserver.security.GeoServerSecurityFilterChain;
 import org.geoserver.security.GeoServerSecurityManager;
+import org.geoserver.security.oauth2.config.GeoServerOAuth2LoginFilterConfig;
+import org.geoserver.security.oauth2.config.OpenIdRoleSource;
 import org.geoserver.security.oauth2.login.GeoServerOAuth2LoginAuthenticationProvider;
 import org.geoserver.web.security.oauth2.login.OAuth2LoginAuthProviderPanelInfo;
 import org.geoserver.web.security.oauth2.login.OAuth2LoginButtonManager;
@@ -53,6 +55,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  *
  * <p>The OIDC filter is only in the {@code web} chain: its login and callback paths are under {@code /web/}.
  *
+ * <p>The filter reads the realm roles from the access token, and its role converter maps {@code geoserver-admin} to
+ * {@code ROLE_ADMINISTRATOR}. In the realm, {@code gsadmin} has that role and {@code alice} does not.
+ *
  * @since 3.0.3
  */
 @SpringBootTest(
@@ -74,6 +79,7 @@ class OidcWebUIApplicationIT {
     private static final Pattern KEYCLOAK_LOGIN_FORM = Pattern.compile("<form[^>]*id=\"kc-form-login\"[^>]*>");
     private static final Pattern FORM_ACTION = Pattern.compile("action=\"([^\"]+)\"");
     private static final Pattern LOGGED_IN_USER = Pattern.compile("class=\"username-text\"[^>]*>([^<]*)<");
+    private static final String AUTHENTICATION_PAGE = "org.geoserver.security.web.auth.AuthenticationPage";
 
     @Container
     static final KeycloakContainer KEYCLOAK =
@@ -111,7 +117,7 @@ class OidcWebUIApplicationIT {
     void setUp() throws Exception {
         // the tests share the application context and the security configuration saved in its data directory
         if (!securityManager.listFilters().contains(KeycloakOidcFilter.NAME)) {
-            securityManager.saveFilter(KeycloakOidcFilter.config(KEYCLOAK, port));
+            saveOidcFilter();
             KeycloakOidcFilter.addToChain(securityManager, GeoServerSecurityFilterChain.WEB_CHAIN_NAME);
         }
         browser = newBrowser();
@@ -153,7 +159,27 @@ class OidcWebUIApplicationIT {
         String landingPage = submitCredentials(keycloakLoginPage, "alice");
 
         assertThat(loggedInUser(landingPage)).isEqualTo("alice");
-        assertThat(loggedInUser(getPage("/web/"))).isEqualTo("alice");
+        String homePage = getPage("/web/");
+        assertThat(loggedInUser(homePage)).isEqualTo("alice");
+        assertThat(homePage).doesNotContain(AUTHENTICATION_PAGE);
+    }
+
+    @Test
+    void administratorSeesSecurityPages() {
+        String keycloakLoginPage = getPage("/" + LOGIN_PATH);
+
+        String landingPage = submitCredentials(keycloakLoginPage, "gsadmin");
+
+        assertThat(loggedInUser(landingPage)).isEqualTo("gsadmin");
+        assertThat(getPage("/web/")).contains(AUTHENTICATION_PAGE);
+    }
+
+    private void saveOidcFilter() throws Exception {
+        GeoServerOAuth2LoginFilterConfig config = KeycloakOidcFilter.config(KEYCLOAK, port);
+        config.setRoleSource(OpenIdRoleSource.AccessToken);
+        config.setTokenRolesClaim("realm_access.roles");
+        config.setRoleConverterString("geoserver-admin=ROLE_ADMINISTRATOR");
+        securityManager.saveFilter(config);
     }
 
     /** A client that keeps the cookies of GeoServer and Keycloak and follows their redirects, as a browser does. */
