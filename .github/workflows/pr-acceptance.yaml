@@ -76,10 +76,6 @@ jobs:
       run: |
         make build-acceptance
 
-    - name: Install CI dependencies
-      id: installci
-      run: python3 -m pip install --user --requirement=acceptance_tests/ci_requirements.txt
-
     - name: Set up AWS credentials for acceptance tests
       run: |
         if [ -n "${{ secrets.AWS_ACCESS_KEY_ID }}" ] && [ -n "${{ secrets.AWS_SECRET_ACCESS_KEY }}" ]; then
@@ -116,7 +112,12 @@ jobs:
 
     - name: Print docker compose logs
       if: always()
-      run: (cd compose && c2cciutils-docker-logs)
+      run: |
+        for name in $(docker ps --all --format '{{.Names}}'); do
+          echo "::group::$name"
+          docker logs "$name"
+          echo "::endgroup::"
+        done
 
     - name: Cleanup acceptance tests
       if: always()
