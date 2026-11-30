@@ -23,8 +23,8 @@
     <!-- ================================ -->
     <!-- Project version management       -->
     <!-- ================================ -->
-    <spring-cloud.version>2025.1.3</spring-cloud.version>
-    <spring-boot.version>4.1.2</spring-boot.version>
+    <spring-cloud.version>2025.1.5</spring-cloud.version>
+    <spring-boot.version>4.1.3</spring-boot.version>
     <!-- match upstream geoserver dependencies -->
     <spring.version>7.0.10</spring.version>
     <spring.security.version>7.1.2</spring.security.version>
@@ -50,11 +50,6 @@
     <httpclient5.version>5.6.5</httpclient5.version>
     <httpcore5.version>5.4.4</httpcore5.version>
     <asm.version>9.11.1</asm.version>
-    <!--
-     pinned ahead of the 5.30.0 managed by spring-boot-dependencies 4.1.2. Remove this
-     property and the matching dependencyManagement entry once the managed version catches up.
-    -->
-    <rabbit-amqp-client.version>5.35.0</rabbit-amqp-client.version>
     <lombok.version>1.18.48</lombok.version>
     <mapstruct.version>1.6.3</mapstruct.version>
     <zstd-jni.version>1.5.7-20</zstd-jni.version>
@@ -201,12 +196,6 @@
         <groupId>org.apache.httpcomponents.client5</groupId>
         <artifactId>httpclient5</artifactId>
         <version>${httpclient5.version}</version>
-      </dependency>
-      <dependency>
-        <!-- explicit entry required, a property alone cannot override an imported BOM -->
-        <groupId>com.rabbitmq</groupId>
-        <artifactId>amqp-client</artifactId>
-        <version>${rabbit-amqp-client.version}</version>
       </dependency>
       <dependency>
         <groupId>net.datafaker</groupId>
@@ -1265,12 +1254,6 @@
             <groupId>jakarta.xml.bind</groupId>
             <artifactId>jakarta.xml.bind-api</artifactId>
             <version>4.0.5</version>
-          </dependency>
-          <dependency>
-            <!-- match upstream geoserver -->
-            <groupId>net.minidev</groupId>
-            <artifactId>json-smart</artifactId>
-            <version>2.6.1</version>
           </dependency>
           <dependency>
             <!-- match jaxb-core and txw2 from spring-boot-dependencies -->
