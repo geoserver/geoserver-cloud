@@ -84,6 +84,18 @@ public interface GeoServerGatewayFilterFunctions {
         return new GatewaySharedAuth();
     }
 
+    /**
+     * Answers an OWS request with the exception report of GeoServer for an unknown service.
+     *
+     * <p>YAML: {@code filters: - OwsNoService}
+     *
+     * @see OwsNoService
+     */
+    @Shortcut
+    static HandlerFilterFunction<ServerResponse, ServerResponse> owsNoService() {
+        return new OwsNoService();
+    }
+
     /** Single {@link FilterSupplier} that exposes all custom gateway filters for YAML config. */
     class GeoServerGatewayFilterSupplier extends SimpleFilterSupplier {
 

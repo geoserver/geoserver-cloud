@@ -13,6 +13,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.geoserver.catalog.Catalog;
 import org.geoserver.catalog.NamespaceInfo;
@@ -21,6 +24,7 @@ import org.geoserver.catalog.impl.NamespaceInfoImpl;
 import org.geoserver.catalog.impl.WorkspaceInfoImpl;
 import org.geoserver.cloud.geoserver.GeoServerApplication;
 import org.geoserver.cloud.geoserver.SpringMvcOwnership;
+import org.geoserver.gwc.GWC;
 import org.geoserver.ows.AbstractDispatcherCallback;
 import org.geoserver.ows.LocalWorkspace;
 import org.geoserver.ows.Request;
@@ -65,6 +69,9 @@ abstract class GeoWebCacheApplicationTest {
 
     @Autowired
     private LocalWorkspaceProbe localWorkspace;
+
+    @Autowired
+    private GWC gwc;
 
     @Autowired
     private GeoServerSecurityManager securityManager;
@@ -140,6 +147,28 @@ abstract class GeoWebCacheApplicationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(localWorkspace.lastWorkspaceName()).isEqualTo("wmtsws");
+    }
+
+    // The gwc service has WMS beans to render tiles, without the endpoints to answer WMS requests with them
+    @ParameterizedTest
+    @ValueSource(strings = {"/ows", "/wms"})
+    void wmsEndpointsNotServed(String endpoint) {
+        String uri = endpoint + "?service=WMS&version=1.1.1&request=GetMap";
+
+        ResponseEntity<String> response = restTemplate.getForEntity(uri, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    // GeoWebCache renders a tile by sending a WMS request of its own to the dispatcher
+    @Test
+    void internalWmsRequestAccepted() throws Exception {
+        Map<String, String> getMap = new HashMap<>(Map.of("SERVICE", "WMS", "VERSION", "1.1.1", "REQUEST", "GetMap"));
+
+        org.geowebcache.io.Resource response = gwc.dispatchOwsRequest(getMap, null);
+
+        byte[] content = response.getInputStream().readAllBytes();
+        assertThat(new String(content, StandardCharsets.UTF_8)).isNotEmpty().doesNotContain("No service");
     }
 
     private void addWorkspace(String name) {

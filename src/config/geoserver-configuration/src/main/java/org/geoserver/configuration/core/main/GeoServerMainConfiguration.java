@@ -58,6 +58,9 @@ import org.springframework.context.annotation.Import;
 
             // GeoServer Cloud uses org.geoserver.platform.config.UpdateSequence instead
             "updateSequenceListener", // package-private class org.geoserver.config.UpdateSequenceListener
+
+            // The /ows endpoint, provided by OWSUrlMappingConfiguration to the applications running an OWS service
+            "dispatcherMapping",
         })
 @Import(GeoServerMainConfiguration_Generated.class)
 public class GeoServerMainConfiguration {}
