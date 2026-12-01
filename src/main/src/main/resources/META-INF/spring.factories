@@ -1,4 +1,5 @@
 # Application Context Initializers
 org.springframework.context.ApplicationContextInitializer=\
 org.geoserver.cloud.autoconfigure.geotools.GeoToolsStaticContextInitializer,\
-org.geoserver.cloud.autoconfigure.context.GeoServerContextInitializer
+org.geoserver.cloud.autoconfigure.context.GeoServerContextInitializer,\
+org.geoserver.cloud.autoconfigure.context.BrotliNativeLibraryInitializer
