@@ -12,10 +12,13 @@ import org.springframework.context.annotation.Import;
 /**
  * Transpiled java configuration for {@code jar:gs-wps-.*!/applicationContext.xml}
  *
+ * <p>{@code wpsURLMapping} is excluded: {@link WPSUrlMappingConfiguration} provides the WPS endpoint to the
+ * applications running WPS.
+ *
  * @see WPSCoreConfiguration_Generated
  * @since 3.0.0
  */
 @Configuration(proxyBeanMethods = false)
-@TranspileXmlConfig(locations = "jar:gs-wps-.*!/applicationContext.xml")
+@TranspileXmlConfig(locations = "jar:gs-wps-.*!/applicationContext.xml", excludes = "wpsURLMapping")
 @Import(WPSCoreConfiguration_Generated.class)
 public class WPSCoreConfiguration {}

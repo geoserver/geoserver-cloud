@@ -8,6 +8,7 @@ package org.geoserver.cloud.autoconfigure.gateway;
 import org.geoserver.cloud.gateway.filter.ClientAddressFilter;
 import org.geoserver.cloud.gateway.filter.FormPostCharacterEncodingFilter;
 import org.geoserver.cloud.gateway.filter.GeoServerGatewayFilterFunctions;
+import org.geoserver.cloud.gateway.filter.OwsBodyServiceFilter;
 import org.geoserver.cloud.gateway.filter.ProxyExceptionFilter;
 import org.geoserver.cloud.gateway.filter.RequestIdHeadersFilter;
 import org.geoserver.cloud.gateway.filter.RequestIdTrustFilter;
@@ -77,6 +78,17 @@ public class GatewayApplicationAutoconfiguration {
     @Bean
     FormPostCharacterEncodingFilter formPostCharacterEncodingFilter() {
         return new FormPostCharacterEncodingFilter();
+    }
+
+    /**
+     * Servlet filter finding the service named in the body of a POST request to an {@code /ows} endpoint, for the
+     * {@code RegExpQuery} route predicate to send the request to that service.
+     *
+     * @see OwsBodyServiceFilter
+     */
+    @Bean
+    OwsBodyServiceFilter owsBodyServiceFilter() {
+        return new OwsBodyServiceFilter();
     }
 
     /**

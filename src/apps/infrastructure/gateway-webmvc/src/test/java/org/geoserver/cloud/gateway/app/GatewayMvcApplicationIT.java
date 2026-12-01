@@ -76,6 +76,27 @@ class GatewayMvcApplicationIT {
         registry.add(r2 + ".uri", () -> "http://localhost:1"); // port 1: always refused
         registry.add(r2 + ".predicates[0]", () -> "Path=/dead/**");
 
+        // Routes: /ows requests by their service, then the ones of no service route answered by the gateway, in front
+        // of
+        // a catch-all route
+        String r3 = "spring.cloud.gateway.server.webmvc.routes[3]";
+        registry.add(r3 + ".id", () -> "ows-wfs");
+        registry.add(r3 + ".uri", () -> echoUri);
+        registry.add(r3 + ".predicates[0]", () -> "Path=/services/ows,/services/{workspace}/ows");
+        registry.add(r3 + ".predicates[1]", () -> "RegExpQuery=(?i:service),(?i:wfs)");
+        registry.add(r3 + ".filters[0]", () -> "AddRequestHeader=X-Test-Route, wfs");
+        String r4 = "spring.cloud.gateway.server.webmvc.routes[4]";
+        registry.add(r4 + ".id", () -> "ows-no-service");
+        registry.add(r4 + ".uri", () -> "no://op");
+        registry.add(r4 + ".predicates[0]", () -> "Path=/services/ows,/services/{workspace}/ows");
+        registry.add(r4 + ".filters[0]", () -> "SecureHeaders");
+        registry.add(r4 + ".filters[1]", () -> "OwsNoService");
+        String r5 = "spring.cloud.gateway.server.webmvc.routes[5]";
+        registry.add(r5 + ".id", () -> "ows-catch-all");
+        registry.add(r5 + ".uri", () -> echoUri);
+        registry.add(r5 + ".predicates[0]", () -> "Path=/services/**");
+        registry.add(r5 + ".filters[0]", () -> "AddRequestHeader=X-Test-Route, webui");
+
         // CORS configuration
         registry.add(
                 "spring.cloud.gateway.server.webmvc.globalcors.cors-configurations.[/**].allowed-origins[0]",
@@ -367,6 +388,84 @@ class GatewayMvcApplicationIT {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         String echoedRequest = response.getBody();
         assertThat(echoedRequest).contains("Content-Type: application/json").doesNotContain("charset");
+    }
+
+    // --- /ows routing tests ---
+    // Regression tests for #1157: a POST request to /ows naming its service in the body matched no service route and
+    // went to the catch-all route of the web UI.
+
+    private static final String WFS_REQUEST =
+            "<wfs:GetCapabilities service=\"WFS\" xmlns:wfs=\"http://www.opengis.net/wfs\"/>";
+
+    @Test
+    void owsRouting_queryString() {
+        String echoedRequest = postToOws("/services/ows?SERVICE=wfs", "application/xml", WFS_REQUEST);
+
+        assertThat(echoedHeader(echoedRequest, "X-Test-Route")).isEqualTo("wfs");
+    }
+
+    @Test
+    void owsRouting_xmlBody() {
+        String echoedRequest = postToOws("/services/ows", "application/xml", WFS_REQUEST);
+
+        assertThat(echoedHeader(echoedRequest, "X-Test-Route")).isEqualTo("wfs");
+        assertThat(echoedRequest).contains("POST /services/ows HTTP/1.1").endsWith(WFS_REQUEST);
+    }
+
+    @Test
+    void owsRouting_xmlBodyInWorkspace() {
+        String echoedRequest = postToOws("/services/topp/ows", "text/xml", WFS_REQUEST);
+
+        assertThat(echoedHeader(echoedRequest, "X-Test-Route")).isEqualTo("wfs");
+    }
+
+    @Test
+    void owsRouting_formBody() {
+        String form = "request=GetCapabilities&service=WFS";
+
+        String echoedRequest = postToOws("/services/ows", "application/x-www-form-urlencoded", form);
+
+        assertThat(echoedHeader(echoedRequest, "X-Test-Route")).isEqualTo("wfs");
+        assertThat(echoedRequest).contains("POST /services/ows HTTP/1.1").endsWith(form);
+    }
+
+    // The gateway answers the requests of no service route, whatever the services deployed
+    @Test
+    void owsRouting_bodyOfAnotherService() {
+        String wpsRequest = WFS_REQUEST.replace("WFS", "WPS");
+
+        String response = postToOws("/services/ows", "application/xml", wpsRequest);
+
+        assertThat(response).contains("ExceptionReport").contains("No service: ( WPS )");
+    }
+
+    @Test
+    void owsRouting_noService() {
+        ResponseEntity<String> response = testRestTemplate.getForEntity("/services/topp/ows", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_XML);
+        assertThat(response.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getBody()).contains("ExceptionReport").contains("No service: ( OWS )");
+    }
+
+    @Test
+    void owsRouting_otherPaths() {
+        ResponseEntity<String> response = testRestTemplate.getForEntity("/services/web/", String.class);
+
+        assertThat(echoedHeader(response.getBody(), "X-Test-Route")).isEqualTo("webui");
+    }
+
+    /** Posts the body to the path and returns the request echoed by the backend. */
+    private String postToOws(String path, String contentType, String body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(contentType));
+        HttpEntity<byte[]> entity = new HttpEntity<>(body.getBytes(StandardCharsets.UTF_8), headers);
+
+        ResponseEntity<String> response = testRestTemplate.exchange(path, HttpMethod.POST, entity, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return response.getBody().strip();
     }
 
     // --- Form post body preservation tests ---

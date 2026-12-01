@@ -12,9 +12,15 @@ import org.springframework.context.annotation.Import;
 /**
  * Transpiles {@literal gs-wcs-.jar!/applicationContext.xml} to {@link WCSCoreConfiguration_Generated}
  *
+ * <p>{@code wcsURLMapping} is excluded: {@link WCSUrlMappingConfiguration} provides the WCS endpoint to the
+ * applications running WCS.
+ *
  * @see WCSCoreConfiguration_Generated
  */
 @Configuration(proxyBeanMethods = false)
 @Import(WCSCoreConfiguration_Generated.class)
-@TranspileXmlConfig(locations = "jar:gs-wcs-.*!/applicationContext.xml", publicAccess = true)
+@TranspileXmlConfig(
+        locations = "jar:gs-wcs-.*!/applicationContext.xml",
+        publicAccess = true,
+        excludes = "wcsURLMapping")
 public class WCSCoreConfiguration {}

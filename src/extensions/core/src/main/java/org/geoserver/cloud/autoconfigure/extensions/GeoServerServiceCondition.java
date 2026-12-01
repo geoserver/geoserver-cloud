@@ -46,7 +46,16 @@ public class GeoServerServiceCondition extends SpringBootCondition {
                 .because("enabled: %s".formatted(services)));
     }
 
-    private ConditionOutcome evaluate(String service, Environment env) {
+    /**
+     * Whether the named service is enabled, by the rules of {@link ConditionalOnGeoServerService}. For the code
+     * deciding at run time, where the beans of a service can be present without the service being enabled.
+     */
+    public static boolean isServiceEnabled(String service, Environment env) {
+        String serviceName = service.toLowerCase(Locale.ROOT);
+        return evaluate(serviceName, env).isMatch();
+    }
+
+    private static ConditionOutcome evaluate(String service, Environment env) {
         ConditionMessage.Builder message =
                 ConditionMessage.forCondition(ConditionalOnGeoServerService.class, "(%s)".formatted(service));
         String flagProperty = "geoserver.service.%s.enabled".formatted(service);
@@ -75,7 +84,7 @@ public class GeoServerServiceCondition extends SpringBootCondition {
                 .toList();
     }
 
-    private Set<String> parse(String commaSeparated) {
+    private static Set<String> parse(String commaSeparated) {
         return Arrays.stream(commaSeparated.split(","))
                 .map(String::trim)
                 .filter(name -> !name.isEmpty())

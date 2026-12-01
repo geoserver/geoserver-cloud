@@ -57,6 +57,16 @@ class GwcRestServiceAutoConfigurationTest {
         });
     }
 
+    // WMS hosts GeoWebCache to serve tiled requests, and the REST API of GeoWebCache belongs to the gwc service
+    @Test
+    void enabledButGwcServiceNotRunning() {
+        runner.withPropertyValues("gwc.rest-config=true", "geoserver.services=wms")
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(GWCConverter.class);
+                    assertThat(context).doesNotHaveBean(TileLayerController.class);
+                });
+    }
+
     @Test
     void enabledButGwcRestJarNotInClassPath() {
         runner.withClassLoader(new FilteredClassLoader(GWCConverter.class))
