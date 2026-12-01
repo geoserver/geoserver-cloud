@@ -14,6 +14,23 @@
   </properties>
   <dependencies>
     <!-- Inherit common starters from parent pom -->
+    <dependency>
+      <!-- native Brotli decoding for the PMTiles data store, on the two platforms of the images.
+           BrotliNativeLibraryInitializer loads the library at startup, as required by HttpClient 5.6 -->
+      <groupId>com.aayushatharva.brotli4j</groupId>
+      <artifactId>brotli4j</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.aayushatharva.brotli4j</groupId>
+      <artifactId>native-linux-x86_64</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.aayushatharva.brotli4j</groupId>
+      <artifactId>native-linux-aarch64</artifactId>
+      <scope>runtime</scope>
+    </dependency>
     <!-- from wfs -->
     <dependency>
       <groupId>org.geoserver.cloud</groupId>
