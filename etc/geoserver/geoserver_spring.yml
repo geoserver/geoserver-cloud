@@ -1,0 +1,87 @@
+# Spring Boot application-specific config properties to be shared by all
+# GeoServer microservices. Imported from geoserver.yml, in order to separate
+# application from geoserver configuration.
+server:
+  port: 8080
+  request:
+    header:
+      forwarded:
+        # Ensures protocol (http vs https) is preserved behind K8s Ingress or Docker Proxies
+        strategy: framework
+        # The public base path, such as /geoserver/cloud, arrives in X-Forwarded-Prefix
+        use-prefix: true
+  shutdown: graceful
+  tomcat:
+    # Maximum number of connections that the server accepts and processes at any given time.
+    # Once the limit has been reached, the operating system may still accept connections based on the "acceptCount" property.
+    max-connections: ${tomcat.max.connections:8192}
+    # Maximum queue length for incoming connection requests when all possible request processing threads are in use.
+    accept-count: ${tomcat.accept.count:100}
+    accesslog.enabled: ${tomcat.accesslog.enabled:false}
+    mbeanregistry.enabled: ${tomcat.mbeanregistry.enabled:false}
+    threads:
+      # Minimum amount of worker threads.
+      min-spare: ${tomcat.threads.min.spare:10}
+      # Maximum number of worker threads. A request above this number waits in the queue of Tomcat, with no timeout
+      # and unseen by control-flow, the admission point of the OWS requests (geoserver_control_flow.yml). A gateway
+      # replica sends up to 500 requests at once to one address, the size of its connection pool; the default admits
+      # them all, regardless of the services in the pod. A thread waiting in the control-flow queue costs memory
+      # only. Raise the value when several gateway replicas proxy the same pods; lower it for pods with little memory.
+      max: ${tomcat.threads.max:500}
+
+spring:
+  rabbitmq:
+    host: ${rabbitmq.host:rabbitmq}
+    port: ${rabbitmq.port:5672}
+    username: ${rabbitmq.user:guest}
+    password: ${rabbitmq.password:guest}
+    virtual-host: ${rabbitmq.vhost:}
+  cloud:
+    bus:
+      enabled: true
+      id: ${info.instance-id}
+      trace.enabled: false #switch on tracing of acks (default off).
+      destination: geoserver
+  jackson:
+    default-property-inclusion: non-empty
+    serialization.indent-output: false #set to true if doing manual testing and want formatted output
+
+management:
+  endpoints:
+    enabled-by-default: true
+    web.exposure.include: "*"
+  endpoint:
+    env.show-values: ALWAYS
+    configprops.show-values: ALWAYS
+    info.enabled: true
+    metrics.enabled: true
+    startup.enabled: true
+    shutdown.enabled: true
+    health:
+      enabled: true
+      probes.enabled: true
+      show-details: always
+  metrics:
+    binders:
+      processor.enabled: true
+      uptime.enabled: true
+      jvm.enabled: true
+    enable.all: true
+    enable.jvm: true
+    export:
+      atlas.enabled: false
+---
+spring.config.activate.on-profile: "discovery-consul"
+spring:
+  cloud:
+    consul:
+      discovery:
+        # Use actuator's health endpoint for Consul
+        health-check-path: /actuator/health
+        health-check-port: 8081
+        health-check-interval: 3s
+        # Consul auto-deregisters an instance whose health check stays critical for this long.
+        # Acts as a safety net when graceful shutdown fails to deregister the service.
+        health-check-critical-timeout: 15s
+        prefer-ip-address: true
+        instance-id: ${info.instance-id}

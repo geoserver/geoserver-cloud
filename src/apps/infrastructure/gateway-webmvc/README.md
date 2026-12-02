@@ -25,7 +25,7 @@ Replaces the previous WebFlux-based (reactive) gateway starting with GeoServer C
 
 ## Configuration
 
-Externalized configuration is loaded from `config/gateway.yml` (or `/etc/geoserver/gateway.yml` inside Docker containers).
+Externalized configuration is loaded from `etc/geoserver/gateway.yml` (or `/etc/geoserver/gateway.yml` inside Docker containers).
 
 See the [Gateway Service developer guide](../../../docs/src/developer-guide/services/gateway-service.md) for full configuration details.
 

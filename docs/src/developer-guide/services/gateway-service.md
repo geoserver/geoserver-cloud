@@ -24,7 +24,7 @@ Service targets are resolved via:
 - **Eureka service discovery** (default): routes use `lb://` URIs (e.g., `lb://wms`) for client-side load-balanced routing across all healthy instances of a service.
 - **Static targets** (`standalone` profile): routes use fixed HTTP URLs (e.g., `http://wms:8080`), useful for Docker Compose or Kubernetes deployments without a discovery server.
 
-Routes are defined in `config/gateway.yml`.
+Routes are defined in `etc/geoserver/gateway.yml`.
 
 ## Custom Filters
 
@@ -181,7 +181,7 @@ address.
 
 ### Service Targets
 
-Service targets are defined at the top of `config/gateway.yml`:
+Service targets are defined at the top of `etc/geoserver/gateway.yml`:
 
 ```yaml
 targets:

@@ -27,7 +27,7 @@ on:
       - ".gitmodules"
       - "pom.xml"
       - "src/**"
-      - "config"
+      - "etc/geoserver/**"
       - "geoserver_submodule/**"
   workflow_run:
     workflows: ["PR Build and Test"]
