@@ -4,8 +4,13 @@ info:
 
 server:
   port: 8080
-  # Ensures protocol (http vs https) is preserved behind K8s Ingress or Docker Proxies
-  forward-headers-strategy: framework
+  request:
+    header:
+      forwarded:
+        # Ensures protocol (http vs https) is preserved behind K8s Ingress or Docker Proxies
+        strategy: framework
+        # The public base path, such as /geoserver/cloud, arrives in X-Forwarded-Prefix
+        use-prefix: true
   shutdown: graceful
 
 management:

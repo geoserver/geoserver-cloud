@@ -145,12 +145,12 @@ public class AclExtensionAutoConfiguration {
      * Conditionally imports {@code AclSpringCloudBusAutoConfiguration} only when the AMQP autoconfiguration is on the
      * classpath. This prevents an {@link org.springframework.beans.factory.BeanDefinitionStoreException} from the
      * {@code @Import(RabbitAutoConfiguration.class)} annotation on {@code AclSpringCloudBusAutoConfiguration} when
-     * {@code spring-boot-amqp} is not available.
+     * {@code spring-boot-rabbitmq} is not available.
      *
      * @since 3.0.0
      */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(name = "org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration")
+    @ConditionalOnClass(name = "org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration")
     @Import(org.geoserver.acl.autoconfigure.messaging.bus.AclSpringCloudBusAutoConfiguration.class)
     static class AclSpringCloudBusImportConfiguration {}
 }

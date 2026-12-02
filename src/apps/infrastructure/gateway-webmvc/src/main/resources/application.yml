@@ -1,7 +1,10 @@
 server:
   port: 8080
-  # Let spring-boot's ForwardedHeaderFilter take care of reflecting the client-originated protocol and address in the HttpServletRequest
-  forward-headers-strategy: framework
+  request:
+    header:
+      forwarded:
+        # Let spring-boot's ForwardedHeaderFilter take care of reflecting the client-originated protocol and address in the HttpServletRequest
+        strategy: framework
 
 spring:
   application.name: gateway
