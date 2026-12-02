@@ -68,15 +68,7 @@ This is the checklist. The guide behind it is [docs/src/developer-guide/releasin
     git push upstream main
     ```
 
-9. Tag the config repository:
-
-    ```bash
-    git submodule update --init config
-    git -C config tag -s v3.1.0 -m "GeoServer Cloud 3.1.0"
-    git -C config push origin v3.1.0
-    ```
-
-10. Update the docs on `main`, in their own commit: the compose examples under `docs/src/deploy/docker-compose/stable/` and `maintenance/`, the Status section of `README.md`, `docs/dockerhub/*.md` and the helm `appVersion`. See [Update the docs](docs/src/developer-guide/releasing.md#update-the-docs).
+9. Update the docs on `main`, in their own commit: the compose examples under `docs/src/deploy/docker-compose/stable/` and `maintenance/`, the Status section of `README.md`, `docs/dockerhub/*.md` and the helm `appVersion`. See [Update the docs](docs/src/developer-guide/releasing.md#update-the-docs).
 
 ## A new GeoServer version in the same series: `3.0.2` from `release/3.0.x`
 
@@ -128,15 +120,7 @@ This is the checklist. The guide behind it is [docs/src/developer-guide/releasin
     git push upstream release/3.0.x
     ```
 
-8. Tag the config repository:
-
-    ```bash
-    git submodule update --init config
-    git -C config tag -s v3.0.2 -m "GeoServer Cloud 3.0.2"
-    git -C config push origin v3.0.2
-    ```
-
-9. Update the docs on `main`, in their own commit: the image tags and config label of the series under `docs/src/deploy/docker-compose/`, the Status section of `README.md` when this is the newest release, `docs/dockerhub/*.md` and the helm `appVersion`. See [Update the docs](docs/src/developer-guide/releasing.md#update-the-docs).
+8. Update the docs on `main`, in their own commit: the image tags and config label of the series under `docs/src/deploy/docker-compose/`, the Status section of `README.md` when this is the newest release, `docs/dockerhub/*.md` and the helm `appVersion`. See [Update the docs](docs/src/developer-guide/releasing.md#update-the-docs).
 
 A GeoServer Cloud patch release, `3.0.2.1`, follows the same steps with the existing `gscloud/3.0.2` fork branch, `<gs.version>3.0.2-CLOUD</gs.version>` and `<gt.version>35.2</gt.version>`. Afterwards, revert the release commit instead of setting the next snapshot, `git revert --no-edit v3.0.2.1`, then push.
 

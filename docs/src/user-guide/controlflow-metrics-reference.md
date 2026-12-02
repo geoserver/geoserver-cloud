@@ -123,7 +123,7 @@ the scrape labels.
 
 - Rule changes appear on the scrape after the control-flow configuration reloads.
 - Each service loads only the rules that apply to it; see the per-service profile
-  documents in `config/geoserver_control_flow.yml` and the
+  documents in `etc/geoserver/geoserver_control_flow.yml` and the
   [externalized configuration guide](../configuration/index.md).
 - `geoserver_controlflow_rule_waiting` reports only on rules backed by a priority
   blocker, configured through `ows.priority.http`.

@@ -416,7 +416,7 @@ Add your extension to the appropriate starter:
 
 ### 12. Add Configuration to `geoserver.yml`
 
-Add your extension's configuration to `config/geoserver.yml`:
+Add your extension's configuration to `etc/geoserver/geoserver.yml`:
 
 ```yaml
 geoserver:
