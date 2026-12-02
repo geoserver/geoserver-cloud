@@ -32,7 +32,7 @@ geoserver:
         '[ows.wms.getmap]': "${cpu.cores} * 4"  # GetMap request limit
 ```
 
-The default configuration is provided in `config/geoserver_control_flow.yml`.
+The default configuration is provided in `etc/geoserver/geoserver_control_flow.yml`.
 
 ### 2. Data Directory Configuration
 
@@ -155,7 +155,7 @@ This works through the property placeholder: `${control-flow:true}`
 ## Related Documentation
 
 - [GeoServer Control Flow User Guide](https://docs.geoserver.org/main/en/user/extensions/controlflow/index.html)
-- Default configuration: `config/geoserver_control_flow.yml`
+- Default configuration: `etc/geoserver/geoserver_control_flow.yml`
 
 ## Metrics
 

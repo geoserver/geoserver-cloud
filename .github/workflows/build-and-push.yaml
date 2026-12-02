@@ -15,7 +15,7 @@ on:
       - ".github/actions/**"
       - ".gitmodules"
       - "docker-build/**"
-      - "config"
+      - "etc/geoserver/**"
       - "geoserver_submodule/**"
       - "src/**"
     tags:

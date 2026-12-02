@@ -14,7 +14,7 @@ import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 /**
- * Pins the devops contract documented in {@code config/geoserver_control_flow.yml}: control-flow rules are map entries
+ * Pins the devops contract documented in {@code etc/geoserver/geoserver_control_flow.yml}: control-flow rules are map entries
  * with dotted keys, and environment variables reach them through Spring Boot's relaxed binding. The variable name's
  * tail after {@code PROPERTIES_} becomes the rule key, underscores turning back into dots, and the environment takes
  * precedence over file-defined values.
