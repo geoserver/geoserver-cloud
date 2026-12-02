@@ -30,8 +30,8 @@ import org.springframework.context.annotation.Import;
  *         enabled: false
  * }</pre>
  *
- * <p>The externalized configuration in config/geoserver.yml provides backward compatibility with the older property
- * through property placeholders:
+ * <p>The externalized configuration in etc/geoserver/geoserver.yml provides backward compatibility with the older
+ * property through property placeholders:
  *
  * <pre>{@code
  * geoserver:

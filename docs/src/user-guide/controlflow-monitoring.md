@@ -33,7 +33,7 @@ Once every service reports healthy, open:
 
 ## 2. Find the baseline
 
-In Grafana, open **Dashboards -> GeoServer Control-Flow**. Its **Configured Rules** table lists the rules active in `config/geoserver_control_flow.yml`, and each service loads only the rules that apply to it: the file's first document holds the universal settings (the queue timeout and commented per-user/per-IP examples; there is no global limit by default), and per-service profile documents add the specific rules. The `wms` service reports `ows.wms` and `ows.wms.getmap`; `wps` reports `ows.wps.execute`; `gwc` reports `ows.gwc` plus an `ows.wms.getmap` rule that throttles seed-triggered rendering; `wfs` and `wcs` load no rules by default; `restconfig` and `webui` serve no OWS requests and publish no control-flow metrics at all. The file's `timeout` setting applies to queued requests instead of appearing as a rule. With no traffic yet, every rule's running count is 0.
+In Grafana, open **Dashboards -> GeoServer Control-Flow**. Its **Configured Rules** table lists the rules active in `etc/geoserver/geoserver_control_flow.yml`, and each service loads only the rules that apply to it: the file's first document holds the universal settings (the queue timeout and commented per-user/per-IP examples; there is no global limit by default), and per-service profile documents add the specific rules. The `wms` service reports `ows.wms` and `ows.wms.getmap`; `wps` reports `ows.wps.execute`; `gwc` reports `ows.gwc` plus an `ows.wms.getmap` rule that throttles seed-triggered rendering; `wfs` and `wcs` load no rules by default; `restconfig` and `webui` serve no OWS requests and publish no control-flow metrics at all. The file's `timeout` setting applies to queued requests instead of appearing as a rule. With no traffic yet, every rule's running count is 0.
 
 The dashboard's `$application` and `$rule` variables narrow the view to one service or rule; leave them on "All" for now.
 
@@ -67,7 +67,7 @@ The outer loop sustains the load for several seconds, long enough for at least o
 
 ## 4. Tighten a rule and watch it propagate
 
-Edit `config/geoserver_control_flow.yml` and, in the `wms` profile document, replace the `ows.wms.getmap` limit with a fixed, much lower value:
+Edit `etc/geoserver/geoserver_control_flow.yml` and, in the `wms` profile document, replace the `ows.wms.getmap` limit with a fixed, much lower value:
 
 ```yaml
 '[ows.wms.getmap]': "2"
@@ -100,7 +100,7 @@ and recreate the wms service with it:
 ./datadir -f monitoring.yml -f controlflow-override.yml up -d wms
 ```
 
-Once wms reports healthy again, **Configured Rules** shows `ows.wms.getmap` at limit 6: the environment variable wins over the value in `config/geoserver_control_flow.yml`, including the 2 set in the previous step. Environment variables override or add rules per key; they cannot remove a rule defined in the file. Recreating the service without the overlay (`./datadir -f monitoring.yml up -d wms`) restores the file-defined limits. The header comments of `config/geoserver_control_flow.yml` document more override forms, including `SPRING_APPLICATION_JSON` for rule keys that cannot be spelled as a variable name, such as output formats containing a slash.
+Once wms reports healthy again, **Configured Rules** shows `ows.wms.getmap` at limit 6: the environment variable wins over the value in `etc/geoserver/geoserver_control_flow.yml`, including the 2 set in the previous step. Environment variables override or add rules per key; they cannot remove a rule defined in the file. Recreating the service without the overlay (`./datadir -f monitoring.yml up -d wms`) restores the file-defined limits. The header comments of `etc/geoserver/geoserver_control_flow.yml` document more override forms, including `SPRING_APPLICATION_JSON` for rule keys that cannot be spelled as a variable name, such as output formats containing a slash.
 
 ## 6. Watch per-IP queues
 
@@ -122,7 +122,7 @@ A new `ip` rule appears in **Configured Rules**, and **Active Per-User / Per-IP 
 
 The **Waiting in Priority Queue** panel stays empty in all the runs above, and that is expected: without a priority provider, rules use a simple blocker whose queued requests are not individually observable. Configuring `ows.priority.http` switches every global and per-OWS rule to a priority blocker that reports how many requests are parked in its queue, and lets clients influence their place in it through an HTTP header.
 
-In the first document of `config/geoserver_control_flow.yml`, under `properties`, add:
+In the first document of `etc/geoserver/geoserver_control_flow.yml`, under `properties`, add:
 
 ```yaml
 '[ows.priority.http]': "gs-priority,3"
@@ -149,10 +149,10 @@ Stop the stack:
 ./datadir -f monitoring.yml down
 ```
 
-`config/geoserver_control_flow.yml` is a tracked file in the repository, not a container volume: the edits from this tutorial are still on disk. Revert them, and delete the compose overlay if you created it:
+`etc/geoserver/geoserver_control_flow.yml` is a tracked file in the repository, not a container volume: the edits from this tutorial are still on disk. Revert them, and delete the compose overlay if you created it:
 
 ```bash
-git checkout -- config/geoserver_control_flow.yml
+git checkout -- etc/geoserver/geoserver_control_flow.yml
 rm -f controlflow-override.yml
 ```
 

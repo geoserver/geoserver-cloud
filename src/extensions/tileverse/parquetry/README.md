@@ -33,7 +33,7 @@ geoserver:
 When `true`, each feature follows its own toggle. All default to `true`.
 
 `parquet.enabled` also drives the `"[Parquet]"` entry in the `geotools.data.filtering.vector-formats`
-defaults (see `config/geoserver.yml`). Because the datastore factory is discovered through SPI rather
+defaults (see `etc/geoserver/geoserver.yml`). Because the datastore factory is discovered through SPI rather
 than as a Spring bean, `ParquetryContextInitializer` also makes it unavailable when the plugin or the
 store is off, by setting the `parquetry.geotools.geoparquet.disabled` system property unless it is
 already set.

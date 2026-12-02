@@ -1,0 +1,118 @@
+# Logging configuration of the GeoServer services.
+# The access log and the MDC attributes are configured in common_logging.yml.
+
+# The log levels at startup
+logging:
+  level:
+    root: warn
+    org.springframework: warn
+    org.springframework.retry.support.RetryTemplate: warn
+    '[org.springframework.context.support.PostProcessorRegistrationDelegate$BeanPostProcessorChecker]': error
+    org.springframework.retry: warn
+    org.springframework.cloud.bus: info
+    org.springframework.jdbc.support: info
+    com.zaxxer.hikari.pool: warn
+    # geotools roots
+    org.geotools: info
+    org.geotools.util.factory: warn
+    org.geotools.referencing.factory: warn
+    org.geowebcache.config.XMLConfiguration: error
+    # geoserver roots
+    org.geotools.autoconfigure: info
+    oshi.hardware.platform.linux: error
+    oshi.software.os: error
+    org.geoserver: warn
+    org.geoserver.catalog.datadir: info
+    org.geoserver.catalog.datadir.internal: warn
+    org.geoserver.catalog.plugin: info
+    org.geoserver.jackson: info
+    org.geotools.jackson: info
+    org.geoserver.platform: error
+    org.geoserver.platform.resource: info
+    org.geoserver.cloud.security: info
+    org.geoserver.cloud.security.gateway.sharedauth: info
+    # gwc roots
+    org.geoserver.gwc: info
+    org.geoserver.cloud.gwc: info
+    # gs-acl roots
+    org.geoserver.acl: info
+    # gs-cloud roots
+    org.geoserver.cloud: info
+    org.geoserver.cloud.autoconfigure: info
+    org.geoserver.cloud.autoconfigure.extensions: info
+    org.geoserver.cloud.config.factory: info
+    # bus debugging
+    org.geoserver.cloud.event: info
+    org.geoserver.cloud.event.bus: info
+    org.springframework.cloud.bus.BusAutoConfiguration: info
+    org.springframework.cloud.bus.DefaultBusPathMatcher: info
+
+# Logging profiles, selected while the services run, in the web UI (Settings > Global > Logging Settings)
+# or through the REST API (/rest/logging). A profile sets the levels of its loggers and of their descendants,
+# on top of the levels above. DEFAULT_LOGGING is always defined and keeps the levels above.
+# A service applies the selected profile once it has loaded the GeoServer configuration, early in its startup.
+# To debug the startup before this point, set logging.level properties on this service, for example with the
+# LOGGING_LEVEL_ORG_GEOSERVER_CLOUD=debug environment variable.
+geoserver:
+  logging:
+    profiles:
+      # The profiles of vanilla GeoServer, except TEST_LOGGING
+      PRODUCTION_LOGGING:
+        org.geoserver: warn
+        org.vfny.geoserver: warn
+        org.geotools: warn
+        org.geowebcache: error
+        org.springframework: error
+      VERBOSE_LOGGING:
+        org.geoserver: trace
+        org.vfny.geoserver: trace
+        org.geotools: trace
+      GEOSERVER_DEVELOPER_LOGGING:
+        org.geoserver: trace
+        org.vfny.geoserver: trace
+      GEOTOOLS_DEVELOPER_LOGGING:
+        org.geotools: trace
+      QUIET_LOGGING:
+        root: "off"
+      # Profiles to debug one part of GeoServer Cloud
+      DEBUG_ACCESS_LOG:
+        # The access log logs the REST requests at info, and the OWS requests at debug
+        org.geoserver.cloud.accesslog: debug
+      DEBUG_ACL:
+        org.geoserver.acl: debug
+      DEBUG_CACHE:
+        org.geoserver.cloud.catalog.cache: debug
+        org.geoserver.acl.authorization.cache: debug
+        # The row mapper of pgconfig logs the hits of its cache at trace
+        org.geoserver.cloud.backend.pgconfig.catalog.repository.rowmapper: trace
+      DEBUG_CATALOG:
+        org.geoserver.catalog: debug
+        org.geoserver.config.datadir: debug
+        org.geoserver.cloud.catalog.backend: debug
+        org.geoserver.cloud.gwc.backend: debug
+        # Logs each SQL request of pgconfig and its time. At trace, it also logs the stack trace of each request.
+        org.geoserver.cloud.backend.pgconfig.catalog.repository: debug
+      DEBUG_CONTROL_FLOW:
+        org.geoserver.flow: debug
+        org.geoserver.cloud.autoconfigure.extensions.controlflow: debug
+      DEBUG_EVENTS:
+        org.geoserver.cloud.event: debug
+        org.geoserver.cloud.autoconfigure.catalog.event: debug
+        org.geoserver.cloud.config.catalog.events: debug
+        org.geoserver.cloud.catalog.backend.datadir: debug
+        org.geoserver.cloud.gwc.bus: debug
+        org.geoserver.cloud.gwc.repository: debug
+        org.geoserver.acl.messaging.bus: debug
+      DEBUG_LOCKS:
+        org.geoserver.GeoServerConfigurationLock: trace
+        org.geoserver.platform.resource.MemoryLockProvider: trace
+        org.geoserver.platform.resource.FileLockProvider: trace
+        org.geoserver.cloud.backend.pgconfig.resource.PgconfigLockProvider: trace
+        org.geoserver.cloud.config.catalog.backend.datadirectory: trace
+        org.geoserver.catalog.plugin.locking: trace
+        org.geoserver.cloud.catalog.locking: trace
+      DEBUG_SECURITY:
+        org.springframework.security: debug
+        org.geoserver.security: debug
+        org.geoserver.cloud.security: debug
+        org.geoserver.cloud.autoconfigure.extensions.security: debug

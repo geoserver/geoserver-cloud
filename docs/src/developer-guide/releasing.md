@@ -26,7 +26,7 @@ The commands on this page are written for `3.1.0`. For another release, read the
 
 - The branch to release holds everything meant for the release. Anything merged after the release branch is created is not part of the release.
 - You can push to `geoserver/geoserver-cloud`, branches and tags, and to `camptocamp/geoserver` for the fork work. The commands below call the GeoServer Cloud remote `upstream`. Use the name of your remote for it.
-- A signing key configured in git, GPG or SSH. The release tag is signed, and so is the config repository tag.
+- A signing key configured in git, GPG or SSH. The release tag is signed.
 - JDK 25, GNU make and Docker, for the GeoServer build and the images.
 - The `gh` command, optional, to follow the workflow and create the GitHub release from a terminal.
 - Docker Hub and cosign credentials are repository secrets read by the workflow. Nothing is needed locally.
@@ -253,24 +253,12 @@ Commit them with the submodule pin as "Set version to 3.2.0-SNAPSHOT" and push `
 
 Until the 3.2.x branches exist, revert the release commit on `main` instead, as for a milestone. `main` then stays at `3.1.0-SNAPSHOT` on the 3.1.x integration branch, and moves on once the branches exist.
 
-## Tag the config repository
-
-The compose examples in the docs pin a tag of the [geoserver-cloud-config](https://github.com/geoserver/geoserver-cloud-config) repository, through `SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULT_LABEL`. Tag that repository for each release, at the commit recorded by the `config` submodule, with the same name as the release tag. Run the commands in the checkout of the release:
-
-```bash
-git submodule update --init config
-git -C config tag -s v3.1.0 -m "GeoServer Cloud 3.1.0"
-git -C config push origin v3.1.0
-```
-
-The examples of the series name this tag, see [Update the docs](#update-the-docs).
-
 ## Update the docs
 
-The docs are published from `main`. After the images are out and the config repository is tagged, update these in their own commit on `main`:
+The docs are published from `main`. After the images are out, update these in their own commit on `main`:
 
 - `docs/src/deploy/docker-compose/maintenance/`: the examples of the previous series. When a new series starts, replace the `pgconfig/compose.yml` and `datadir/compose.yml` files with copies of the `stable/` ones. Copy them before `stable/` changes, because the two directories differ beyond the image tags. Then set their image tags and config label to the last release of the previous series.
-- `docs/src/deploy/docker-compose/stable/`: the `geoservercloud/geoserver-cloud-*` image tags of the newest series, and `SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULT_LABEL: v3.1.0`, the tag made under [Tag the config repository](#tag-the-config-repository).
+- `docs/src/deploy/docker-compose/stable/`: the `geoservercloud/geoserver-cloud-*` image tags of the newest series, and `SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULT_LABEL: v3.1.0`, the release tag.
 - `README.md`: the Status section names the newest release and its GeoServer version.
 - `docs/dockerhub/*.md`: the image tags of the examples.
 - `docs/src/deploy/kubernetes/helm/index.md`: the `appVersion` of the chart example.
