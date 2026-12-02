@@ -44,7 +44,7 @@ import org.springframework.context.annotation.Import;
             "layerGroupContainmentCache", // overridden for distributed caching
 
             // Beans unused in geoserver-cloud - proxying handled by Spring Boot's ForwardedHeaderFilter
-            // via server.forward-headers-strategy=framework config property
+            // via server.request.header.forwarded.strategy=framework config property
             "proxyfierHeaderCollector", // unused - Spring Boot handles forwarded headers
             "proxyfierHeaderTransfer", // unused - Spring Boot handles forwarded headers
             "proxyfier", // unused - Spring Boot handles forwarded headers

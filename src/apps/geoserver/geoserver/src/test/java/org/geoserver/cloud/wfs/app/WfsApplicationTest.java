@@ -6,6 +6,7 @@
 package org.geoserver.cloud.wfs.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.HttpMethod.GET;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,6 +31,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.xmlunit.assertj3.XmlAssert;
@@ -64,6 +67,20 @@ abstract class WfsApplicationTest {
         String caps = restTemplate.getForObject(url, String.class);
         Map<String, String> nscontext = Map.of("wfs", "http://www.opengis.net/wfs");
         XmlAssert.assertThat(caps).withNamespaceContext(nscontext).hasXPath("/wfs:WFS_Capabilities");
+    }
+
+    // The gateway sends the public base path, such as /geoserver/cloud, in X-Forwarded-Prefix
+    @Test
+    void capabilitiesUseForwardedPrefix(@LocalServerPort int servicePort) {
+        String url = "http://localhost:%d/wfs?SERVICE=WFS&REQUEST=GETCAPABILITIES&VERSION=1.1.0".formatted(servicePort);
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Forwarded-Proto", "https");
+        headers.set("X-Forwarded-Host", "example.com");
+        headers.set("X-Forwarded-Prefix", "/geoserver/cloud");
+
+        ResponseEntity<String> response = restTemplate.exchange(url, GET, new HttpEntity<>(headers), String.class);
+
+        assertThat(response.getBody()).contains("https://example.com/geoserver/cloud/wfs");
     }
 
     @Test
