@@ -128,6 +128,6 @@ setting up a lock provider appropriate to the backend that works effectively on 
 `WebUIMode.DO_NOT_REDIRECT` "Never redirect to persist page state (supports clustering but doesn't
 prevent double submit problem)."
 - The "**Proxy Base URL**" field is hidden. The gateway app is in charge of providing the appropriate
-`X-Forward` headers. The spring-boot applications must set the `server.forward-headers-strategy=framework`
-config property to let spring-boot's `ForwardedHeaderFilter` take care of reflecting the client-originated
-protocol and address in the `HttpServletRequest`.
+`X-Forward` headers. The spring-boot applications must set the `server.request.header.forwarded.strategy=framework`
+and `server.request.header.forwarded.use-prefix=true` config properties to let spring-boot's `ForwardedHeaderFilter`
+take care of reflecting the client-originated protocol, address and base path in the `HttpServletRequest`.
