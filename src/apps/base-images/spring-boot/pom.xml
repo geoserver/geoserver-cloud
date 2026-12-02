@@ -41,7 +41,7 @@
               <outputDirectory>${basedir}/target/config</outputDirectory>
               <resources>
                 <resource>
-                  <directory>${maven.multiModuleProjectDirectory}/config/</directory>
+                  <directory>${maven.multiModuleProjectDirectory}/etc/geoserver/</directory>
                   <filtering>false</filtering>
                 </resource>
               </resources>

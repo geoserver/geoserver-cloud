@@ -35,7 +35,7 @@ spring:
 #        accept-empty: false #send 404 if global application.yml is not found
         git:
           uri: ${config.git.uri}
-          default-label: ${config.git.label:master}
+          default-label: ${config.git.label:release/2.28.x}
           skip-ssl-validation: true
           timeout: 10
           # Default value of 0 makes the git backend fetch updated configuration from the Git repo every time it is requested
@@ -80,7 +80,7 @@ spring.config.activate.on-profile: native
 spring.cloud.config.server.native:
   fail-on-error: true
   search-locations:
-  - ${config.native.path:file:./config}
+  - ${config.native.path:file:./etc/geoserver}
 
 ---
 spring.config.activate.on-profile: git
@@ -89,8 +89,9 @@ spring:
     config:
       server:
         git:
-          uri: ${config.git.uri:https://github.com/geoserver/geoserver-cloud-config.git}
-          default-label: ${config.git.label:master}
+          uri: ${config.git.uri:https://github.com/geoserver/geoserver-cloud.git}
+          search-paths: etc/geoserver
+          default-label: ${config.git.label:release/2.28.x}
           skip-ssl-validation: true
           timeout: 10
           # Default value of 0 makes the git backend fetch updated configuration from the Git repo every time it is requested
@@ -102,4 +103,4 @@ spring:
 # local profile, used for development only. Other settings like config and eureka urls in gs_cloud_bootstrap_profiles.yml
 spring.config.activate.on-profile: local
 server.port: 8888
-config.native.path: ${user.dir}/../../config
+config.native.path: ${user.dir}/../../../../etc/geoserver

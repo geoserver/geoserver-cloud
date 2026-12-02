@@ -78,7 +78,7 @@ services:
   #  restart: unless-stopped
     volumes:
       # override with the local copy to test config changes during development
-      - $PWD/../config:/etc/geoserver:ro
+      - $PWD/../etc/geoserver:/etc/geoserver:ro
     deploy:
       resources:
         limits:

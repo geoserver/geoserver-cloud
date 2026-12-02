@@ -28,7 +28,7 @@ on:
       - "pom.xml"
       - "src/**"
       - "Makefile"
-      - "config"
+      - "etc/geoserver/**"
       - "geoserver_submodule/**"
       - "acceptance_tests/**"
       - "ci/**"

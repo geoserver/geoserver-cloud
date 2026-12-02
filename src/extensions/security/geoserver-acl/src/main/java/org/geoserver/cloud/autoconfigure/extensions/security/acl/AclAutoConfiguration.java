@@ -27,7 +27,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  *         enabled: true
  * }</pre>
  *
- * <p>The externalized configuration in config/geoserver.yml provides backward compatibility
+ * <p>The externalized configuration in etc/geoserver/geoserver.yml provides backward compatibility
  * with the older property through property placeholders:
  *
  * <pre>{@code
