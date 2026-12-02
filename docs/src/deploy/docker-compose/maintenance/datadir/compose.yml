@@ -51,7 +51,7 @@ services:
     environment:
       # default to `native` loading the config embedded in /etc/geoserver
       # use `git` to fetch the config from a git repository, and CONFIG_GIT_URI to change
-      # the default repository https://github.com/geoserver/geoserver-cloud-config.git
+      # the default repository
       SPRING_PROFILES_ACTIVE: native
       # If using the `git` profile, get the config from this tag
       SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULT_LABEL: v2.28.3.0

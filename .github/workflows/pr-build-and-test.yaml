@@ -12,7 +12,7 @@ on:
       - ".gitmodules"
       - "pom.xml"
       - "Makefile"
-      - "config"
+      - "etc/geoserver/**"
       - "geoserver_submodule/**"
       - "src/**"
       - "acceptance_tests/**"

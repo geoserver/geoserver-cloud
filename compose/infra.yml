@@ -34,7 +34,7 @@ services:
     tmpfs:
       - /var/lib/rabbitmq
     volumes:
-      - $PWD/../config/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:Z
+      - $PWD/../etc/geoserver/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:Z
     #  - rabbitmq_data:/var/lib/rabbitmq
     deploy:
       resources:

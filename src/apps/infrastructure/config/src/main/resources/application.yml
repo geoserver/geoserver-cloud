@@ -25,7 +25,7 @@ spring:
         default-application-name: application
         git:
           uri: ${config.git.uri}
-          default-label: ${config.git.label:master}
+          default-label: ${config.git.label:release/3.0.x}
           skip-ssl-validation: true
           timeout: 10
           refresh-rate: 30
@@ -68,14 +68,15 @@ spring:
   cloud.config.server.native:
     fail-on-error: true
     search-locations:
-    - ${config.native.path:file:./config}
+    - ${config.native.path:file:./etc/geoserver}
 
 ---
 spring:
   config.activate.on-profile: git
   cloud.config.server.git:
-    uri: ${config.git.uri:https://github.com/geoserver/geoserver-cloud-config.git}
-    default-label: ${config.git.label:master}
+    uri: ${config.git.uri:https://github.com/geoserver/geoserver-cloud.git}
+    search-paths: etc/geoserver
+    default-label: ${config.git.label:release/3.0.x}
     skip-ssl-validation: true
     timeout: 10
     refresh-rate: 30
@@ -83,5 +84,5 @@ spring:
 # local profile, used for development only.
 spring.config.activate.on-profile: local
 server.port: 8888
-config.native.path: ${user.dir}/../../config
+config.native.path: ${user.dir}/../../../../etc/geoserver
 rabbitmq.host: localhost
