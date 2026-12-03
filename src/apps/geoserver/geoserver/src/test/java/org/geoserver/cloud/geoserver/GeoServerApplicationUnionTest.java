@@ -22,18 +22,15 @@ import org.geoserver.wps.DefaultWebProcessingService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * Boots {@link GeoServerApplication} with every service enabled, the default {@code geoserver.services=all}, and
@@ -115,17 +112,15 @@ class GeoServerApplicationUnionTest {
      */
     @Test
     void forgedSharedAuthHeadersIgnored(@LocalServerPort int port) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.add("x-gsc-username", "admin");
-        headers.add("x-gsc-roles", "ROLE_ADMINISTRATOR");
-        ResponseEntity<String> response = new TestRestTemplate()
-                .exchange(
-                        "http://localhost:%d/rest/workspaces".formatted(port),
-                        HttpMethod.GET,
-                        new HttpEntity<>(headers),
-                        String.class);
-        assertThat(response.getStatusCode().value()).isIn(401, 403);
-        assertThat(response.getHeaders().headerNames())
+        RestTestClient rest = RestTestClient.bindToServer().build();
+        EntityExchangeResult<String> response = rest.get()
+                .uri("http://localhost:%d/rest/workspaces".formatted(port))
+                .header("x-gsc-username", "admin")
+                .header("x-gsc-roles", "ROLE_ADMINISTRATOR")
+                .exchange()
+                .returnResult(String.class);
+        assertThat(response.getStatus().value()).isIn(401, 403);
+        assertThat(response.getResponseHeaders().headerNames())
                 .noneMatch(h -> h.toLowerCase(Locale.ROOT).startsWith("x-gsc"));
     }
 

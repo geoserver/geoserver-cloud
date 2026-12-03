@@ -14,6 +14,7 @@ import com.github.tomakehurst.wiremock.client.MappingBuilder;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.geoserver.cloud.gateway.app.GatewayMvcApplication;
@@ -22,30 +23,28 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.cloud.gateway.server.mvc.handler.ProxyExchange;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.util.StreamUtils;
-import org.springframework.web.client.ResponseExtractor;
+import org.springframework.test.web.servlet.client.ExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * Verifies the gateway proxies backend responses with a {@code Content-Type} rejected by Spring and forwards the header
  * verbatim.
  *
- * <p>Responses are read with a raw {@link ResponseExtractor}: the convenience methods of {@link TestRestTemplate} parse
- * {@code Content-Type} on the client side and fail on the same media types.
+ * <p>Responses are read as raw bytes. Decoding the body with message converters parses {@code Content-Type} on the
+ * client side and fails on the same media types.
  */
 @SpringBootTest(classes = GatewayMvcApplication.class, webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @WireMockTest
 class LenientContentTypeProxyExchangeGatewayTest {
 
@@ -71,7 +70,7 @@ class LenientContentTypeProxyExchangeGatewayTest {
     }
 
     @Autowired
-    TestRestTemplate testRestTemplate;
+    RestTestClient restClient;
 
     @Test
     void replacesTheDefaultProxyExchange(@Autowired ApplicationContext context) {
@@ -120,13 +119,12 @@ class LenientContentTypeProxyExchangeGatewayTest {
     }
 
     private ProxiedResponse requestThroughGateway(String pathAndQuery) {
-        String url = testRestTemplate.getRootUri() + pathAndQuery;
-        return testRestTemplate.getRestTemplate().execute(url, HttpMethod.GET, null, response -> {
-            int status = response.getStatusCode().value();
-            String contentType = response.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE);
-            String body = StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8);
-            return new ProxiedResponse(status, contentType, body);
-        });
+        // an InputStream body skips the message converters
+        ExchangeResult response = restClient.get().uri(pathAndQuery).exchange().returnResult(InputStream.class);
+        int status = response.getStatus().value();
+        String contentType = response.getResponseHeaders().getFirst(HttpHeaders.CONTENT_TYPE);
+        String body = new String(response.getResponseBodyContent(), StandardCharsets.UTF_8);
+        return new ProxiedResponse(status, contentType, body);
     }
 
     private record ProxiedResponse(int status, String contentType, String body) {}

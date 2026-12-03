@@ -15,20 +15,18 @@ import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -41,7 +39,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  */
 @SpringBootTest(classes = GatewayMvcApplication.class, webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @Testcontainers(disabledWithoutDocker = true)
 // Trusted proxies: an address unused by the tests, which send their requests from 127.0.0.1
 @TestPropertySource(properties = "geoserver.gateway.trusted-proxies=10\\.9\\.8\\.7")
@@ -113,26 +111,30 @@ class GatewayMvcApplicationIT {
     }
 
     @Autowired
-    TestRestTemplate testRestTemplate;
+    RestTestClient restClient;
 
     // --- StripBasePath tests ---
 
     @Test
     void stripBasePath_stripsPrefix() {
-        ResponseEntity<String> response =
-                testRestTemplate.getForEntity("/geoserver/cloud/ows?service=wfs", String.class);
+        EntityExchangeResult<String> response = restClient
+                .get()
+                .uri("/geoserver/cloud/ows?service=wfs")
+                .exchange()
+                .returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String body = response.getBody();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        String body = response.getResponseBody();
         assertThat(body).contains("GET /ows?service=wfs").doesNotContain("/geoserver/cloud/ows");
     }
 
     @Test
     void stripBasePath_deepPath() {
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/geoserver/cloud/wms/reflect", String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/geoserver/cloud/wms/reflect").exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String body = response.getBody();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        String body = response.getResponseBody();
         assertThat(body).contains("GET /wms/reflect").doesNotContain("/geoserver/cloud/wms");
     }
 
@@ -141,25 +143,25 @@ class GatewayMvcApplicationIT {
 
     @Test
     void stripBasePath_keepsBareEqualsSignInQuery() {
-        ResponseEntity<String> response = getVerbatim("/geoserver/cloud/ows?CQL_FILTER=1=1");
+        EntityExchangeResult<String> response = getVerbatim("/geoserver/cloud/ows?CQL_FILTER=1=1");
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(decodedRequestLine(response.getBody())).isEqualTo("GET /ows?CQL_FILTER=1=1 HTTP/1.1");
-        assertThat(response.getBody()).contains("X-Forwarded-Prefix: /geoserver/cloud");
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(decodedRequestLine(response.getResponseBody())).isEqualTo("GET /ows?CQL_FILTER=1=1 HTTP/1.1");
+        assertThat(response.getResponseBody()).contains("X-Forwarded-Prefix: /geoserver/cloud");
     }
 
     @Test
     void stripBasePath_keepsPercentEncodedQuery() {
-        ResponseEntity<String> response = getVerbatim("/geoserver/cloud/ows?layers=a%3Db%20c");
+        EntityExchangeResult<String> response = getVerbatim("/geoserver/cloud/ows?layers=a%3Db%20c");
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(decodedRequestLine(response.getBody())).isEqualTo("GET /ows?layers=a=b c HTTP/1.1");
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(decodedRequestLine(response.getResponseBody())).isEqualTo("GET /ows?layers=a=b c HTTP/1.1");
     }
 
     /** Sends the path and query exactly as given, bypassing the URI template encoding of the String overloads. */
-    private ResponseEntity<String> getVerbatim(String pathAndQuery) {
-        URI uri = URI.create(testRestTemplate.getRootUri() + pathAndQuery);
-        return testRestTemplate.getForEntity(uri, String.class);
+    private EntityExchangeResult<String> getVerbatim(String pathAndQuery) {
+        URI uri = URI.create(pathAndQuery);
+        return restClient.get().uri(uri).exchange().returnResult(String.class);
     }
 
     /** The request line as echoed by the backend, percent-decoded. */
@@ -176,10 +178,11 @@ class GatewayMvcApplicationIT {
 
     @Test
     void secureHeaders_present() {
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/echo/test", String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/echo/test").exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        HttpHeaders headers = response.getHeaders();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        HttpHeaders headers = response.getResponseHeaders();
         assertThat(headers.getFirst("X-Frame-Options")).isNotNull();
         assertThat(headers.getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(headers.getFirst("Strict-Transport-Security")).isNotNull();
@@ -192,10 +195,11 @@ class GatewayMvcApplicationIT {
 
     @Test
     void requestId_forwarded() {
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/echo/test", String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/echo/test").exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(echoedHeader(response.getBody(), "X-Request-ID")).isNotBlank();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(echoedHeader(response.getResponseBody(), "X-Request-ID")).isNotBlank();
     }
 
     @Test
@@ -228,9 +232,10 @@ class GatewayMvcApplicationIT {
 
     @Test
     void clientAddress_connectionAddress() {
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/echo/test", String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/echo/test").exchange().returnResult(String.class);
 
-        assertThat(echoedHeader(response.getBody(), "X-Forwarded-For")).isEqualTo("127.0.0.1");
+        assertThat(echoedHeader(response.getResponseBody(), "X-Forwarded-For")).isEqualTo("127.0.0.1");
     }
 
     @Test
@@ -246,36 +251,36 @@ class GatewayMvcApplicationIT {
     class FromTrustedProxy {
 
         @Autowired
-        TestRestTemplate trustedRestTemplate;
+        RestTestClient trustedRestClient;
 
         @Test
         void clientAddress_fromForwardedFor() {
-            String echoedRequest = getEchoWithHeaders(trustedRestTemplate, Map.of("X-Forwarded-For", "6.6.6.6"));
+            String echoedRequest = getEchoWithHeaders(trustedRestClient, Map.of("X-Forwarded-For", "6.6.6.6"));
 
             assertThat(echoedHeader(echoedRequest, "X-Forwarded-For")).isEqualTo("6.6.6.6");
         }
 
         @Test
         void requestId_fromProxy() {
-            String echoedRequest = getEchoWithHeaders(trustedRestTemplate, Map.of("X-Request-ID", "proxy-request-id"));
+            String echoedRequest = getEchoWithHeaders(trustedRestClient, Map.of("X-Request-ID", "proxy-request-id"));
 
             assertThat(echoedHeader(echoedRequest, "X-Request-ID")).isEqualTo("proxy-request-id");
         }
     }
 
     private String getEchoWithHeaders(Map<String, String> headers) {
-        return getEchoWithHeaders(testRestTemplate, headers);
+        return getEchoWithHeaders(restClient, headers);
     }
 
-    private static String getEchoWithHeaders(TestRestTemplate restTemplate, Map<String, String> headers) {
-        HttpHeaders requestHeaders = new HttpHeaders();
-        requestHeaders.setAll(headers);
-        HttpEntity<?> entity = new HttpEntity<>(requestHeaders);
+    private static String getEchoWithHeaders(RestTestClient client, Map<String, String> headers) {
+        EntityExchangeResult<String> response = client.get()
+                .uri("/echo/test")
+                .headers(requestHeaders -> requestHeaders.setAll(headers))
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response = restTemplate.exchange("/echo/test", HttpMethod.GET, entity, String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return response.getBody();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        return response.getResponseBody();
     }
 
     /** The value of a request header as echoed by the backend, which changes the case of header names. */
@@ -293,40 +298,42 @@ class GatewayMvcApplicationIT {
 
     @Test
     void cors_preflight_allowed() {
-        HttpHeaders requestHeaders = new HttpHeaders();
-        requestHeaders.set("Origin", "https://allowed.example.com");
-        requestHeaders.set("Access-Control-Request-Method", "GET");
-        HttpEntity<?> entity = new HttpEntity<>(requestHeaders);
+        EntityExchangeResult<String> response = restClient
+                .options()
+                .uri("/echo/test")
+                .header("Origin", "https://allowed.example.com")
+                .header("Access-Control-Request-Method", "GET")
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response =
-                testRestTemplate.exchange("/echo/test", HttpMethod.OPTIONS, entity, String.class);
-
-        assertThat(response.getHeaders().getFirst("Access-Control-Allow-Origin"))
+        assertThat(response.getResponseHeaders().getFirst("Access-Control-Allow-Origin"))
                 .isEqualTo("https://allowed.example.com");
     }
 
     @Test
     void cors_simpleRequest_allowed() {
-        HttpHeaders requestHeaders = new HttpHeaders();
-        requestHeaders.set("Origin", "https://allowed.example.com");
-        HttpEntity<?> entity = new HttpEntity<>(requestHeaders);
+        EntityExchangeResult<String> response = restClient
+                .get()
+                .uri("/echo/test")
+                .header("Origin", "https://allowed.example.com")
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response = testRestTemplate.exchange("/echo/test", HttpMethod.GET, entity, String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getHeaders().getFirst("Access-Control-Allow-Origin"))
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getResponseHeaders().getFirst("Access-Control-Allow-Origin"))
                 .isEqualTo("https://allowed.example.com");
     }
 
     @Test
     void cors_disallowedOrigin() {
-        HttpHeaders requestHeaders = new HttpHeaders();
-        requestHeaders.set("Origin", "https://evil.example.com");
-        HttpEntity<?> entity = new HttpEntity<>(requestHeaders);
+        EntityExchangeResult<String> response = restClient
+                .get()
+                .uri("/echo/test")
+                .header("Origin", "https://evil.example.com")
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response = testRestTemplate.exchange("/echo/test", HttpMethod.GET, entity, String.class);
-
-        assertThat(response.getHeaders().getFirst("Access-Control-Allow-Origin"))
+        assertThat(response.getResponseHeaders().getFirst("Access-Control-Allow-Origin"))
                 .isNull();
     }
 
@@ -338,55 +345,61 @@ class GatewayMvcApplicationIT {
 
     @Test
     void contentType_applicationZip_preservedOnPut() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType("application/zip"));
-        HttpEntity<byte[]> entity = new HttpEntity<>(new byte[] {0x50, 0x4b, 0x03, 0x04}, headers);
+        EntityExchangeResult<String> response = restClient
+                .put()
+                .uri("/echo/test")
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .body(new byte[] {0x50, 0x4b, 0x03, 0x04})
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response = testRestTemplate.exchange("/echo/test", HttpMethod.PUT, entity, String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String echoedRequest = response.getBody();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        String echoedRequest = response.getResponseBody();
         assertThat(echoedRequest).contains("Content-Type: application/zip").doesNotContain("charset");
     }
 
     @Test
     void contentType_applicationZip_preservedOnPost() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType("application/zip"));
-        HttpEntity<byte[]> entity = new HttpEntity<>(new byte[] {0x50, 0x4b, 0x03, 0x04}, headers);
+        EntityExchangeResult<String> response = restClient
+                .post()
+                .uri("/echo/test")
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .body(new byte[] {0x50, 0x4b, 0x03, 0x04})
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response =
-                testRestTemplate.exchange("/echo/test", HttpMethod.POST, entity, String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String echoedRequest = response.getBody();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        String echoedRequest = response.getResponseBody();
         assertThat(echoedRequest).contains("Content-Type: application/zip").doesNotContain("charset");
     }
 
     @Test
     void contentType_textPlain_preservedOnPost() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.TEXT_PLAIN);
-        HttpEntity<String> entity = new HttpEntity<>("/opt/data/file.tif", headers);
+        EntityExchangeResult<String> response = restClient
+                .post()
+                .uri("/echo/test")
+                .contentType(MediaType.TEXT_PLAIN)
+                .body("/opt/data/file.tif")
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response =
-                testRestTemplate.exchange("/echo/test", HttpMethod.POST, entity, String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String echoedRequest = response.getBody();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        String echoedRequest = response.getResponseBody();
         assertThat(echoedRequest).contains("Content-Type: text/plain").doesNotContain("charset");
     }
 
     @Test
     void contentType_applicationJson_preservedOnPut() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<String> entity = new HttpEntity<>("{\"key\":\"value\"}", headers);
+        EntityExchangeResult<String> response = restClient
+                .put()
+                .uri("/echo/test")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"key\":\"value\"}")
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response = testRestTemplate.exchange("/echo/test", HttpMethod.PUT, entity, String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String echoedRequest = response.getBody();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        String echoedRequest = response.getResponseBody();
         assertThat(echoedRequest).contains("Content-Type: application/json").doesNotContain("charset");
     }
 
@@ -441,31 +454,36 @@ class GatewayMvcApplicationIT {
 
     @Test
     void owsRouting_noService() {
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/services/topp/ows", String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/services/topp/ows").exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_XML);
-        assertThat(response.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
-        assertThat(response.getBody()).contains("ExceptionReport").contains("No service: ( OWS )");
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getResponseHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_XML);
+        assertThat(response.getResponseHeaders().getFirst("X-Content-Type-Options"))
+                .isEqualTo("nosniff");
+        assertThat(response.getResponseBody()).contains("ExceptionReport").contains("No service: ( OWS )");
     }
 
     @Test
     void owsRouting_otherPaths() {
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/services/web/", String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/services/web/").exchange().returnResult(String.class);
 
-        assertThat(echoedHeader(response.getBody(), "X-Test-Route")).isEqualTo("webui");
+        assertThat(echoedHeader(response.getResponseBody(), "X-Test-Route")).isEqualTo("webui");
     }
 
     /** Posts the body to the path and returns the request echoed by the backend. */
     private String postToOws(String path, String contentType, String body) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType(contentType));
-        HttpEntity<byte[]> entity = new HttpEntity<>(body.getBytes(StandardCharsets.UTF_8), headers);
+        EntityExchangeResult<String> response = restClient
+                .post()
+                .uri(path)
+                .contentType(MediaType.parseMediaType(contentType))
+                .body(body.getBytes(StandardCharsets.UTF_8))
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response = testRestTemplate.exchange(path, HttpMethod.POST, entity, String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return response.getBody().strip();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        return response.getResponseBody().strip();
     }
 
     // --- Form post body preservation tests ---
@@ -489,16 +507,18 @@ class GatewayMvcApplicationIT {
 
     /** Posts a {@code title} of three non-ASCII letters, percent-encoded as UTF-8, and returns the echoed request. */
     private String postForm(String contentType) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType(contentType));
         byte[] body = "title=%C3%85%C3%84%C3%96".getBytes(StandardCharsets.US_ASCII);
-        HttpEntity<byte[]> entity = new HttpEntity<>(body, headers);
 
-        ResponseEntity<String> response =
-                testRestTemplate.exchange("/echo/form", HttpMethod.POST, entity, String.class);
+        EntityExchangeResult<String> response = restClient
+                .post()
+                .uri("/echo/form")
+                .contentType(MediaType.parseMediaType(contentType))
+                .body(body)
+                .exchange()
+                .returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return response.getBody();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        return response.getResponseBody();
     }
 
     // --- ProxyExceptionFilter tests ---
@@ -507,20 +527,22 @@ class GatewayMvcApplicationIT {
 
     @Test
     void proxyError_returns502_whenBackendUnreachable() {
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/dead/test", String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/dead/test").exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
     }
 
     @Test
     void proxyError_returns502_onPostToUnreachableBackend() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<String> entity = new HttpEntity<>("{\"key\":\"value\"}", headers);
+        EntityExchangeResult<String> response = restClient
+                .post()
+                .uri("/dead/test")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"key\":\"value\"}")
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> response =
-                testRestTemplate.exchange("/dead/test", HttpMethod.POST, entity, String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
     }
 }

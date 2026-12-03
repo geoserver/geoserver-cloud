@@ -13,15 +13,15 @@ import org.geoserver.security.impl.LayerGroupContainmentCache;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * Verifies the combined application's out-of-the-box defaults are safe to run as a single, gateway-less instance: every
@@ -73,11 +73,13 @@ class MonolithSafeDefaultsTest {
      */
     @Test
     void healthEndpointUpWithoutBroker(@LocalServerPort int port) {
-        TestRestTemplate rest = new TestRestTemplate();
-        ResponseEntity<String> health =
-                rest.getForEntity("http://localhost:%d/actuator/health".formatted(port), String.class);
-        assertThat(health.getStatusCode().is2xxSuccessful()).isTrue();
-        assertThat(health.getBody()).contains("\"status\":\"UP\"");
+        RestTestClient rest = RestTestClient.bindToServer().build();
+        EntityExchangeResult<String> health = rest.get()
+                .uri("http://localhost:%d/actuator/health".formatted(port))
+                .exchange()
+                .returnResult(String.class);
+        assertThat(health.getStatus().is2xxSuccessful()).isTrue();
+        assertThat(health.getResponseBody()).contains("\"status\":\"UP\"");
     }
 
     /**

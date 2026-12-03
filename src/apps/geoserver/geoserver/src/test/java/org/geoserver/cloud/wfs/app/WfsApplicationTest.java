@@ -6,7 +6,6 @@
 package org.geoserver.cloud.wfs.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.http.HttpMethod.GET;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,26 +24,26 @@ import org.geotools.feature.NameImpl;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.xmlunit.assertj3.XmlAssert;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
         classes = GeoServerApplication.class,
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"geoserver.services=wfs"})
 abstract class WfsApplicationTest {
 
-    protected TestRestTemplate restTemplate = new TestRestTemplate("admin", "geoserver");
+    protected RestTestClient restClient = RestTestClient.bindToServer()
+            .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+            .build();
 
     @Autowired
     protected ApplicationContext context;
@@ -56,7 +55,7 @@ abstract class WfsApplicationTest {
     @Test
     void owsGetCapabilitiesSmokeTest(@LocalServerPort int servicePort) {
         String url = "http://localhost:%d/ows?SERVICE=WFS&REQUEST=GETCAPABILITIES&VERSION=1.1.0".formatted(servicePort);
-        String caps = restTemplate.getForObject(url, String.class);
+        String caps = getResponseBody(url);
         Map<String, String> nscontext = Map.of("wfs", "http://www.opengis.net/wfs");
         XmlAssert.assertThat(caps).withNamespaceContext(nscontext).hasXPath("/wfs:WFS_Capabilities");
     }
@@ -64,7 +63,7 @@ abstract class WfsApplicationTest {
     @Test
     void wfsGetCapabilitiesSmokeTest(@LocalServerPort int servicePort) {
         String url = "http://localhost:%d/wfs?SERVICE=WFS&REQUEST=GETCAPABILITIES&VERSION=1.1.0".formatted(servicePort);
-        String caps = restTemplate.getForObject(url, String.class);
+        String caps = getResponseBody(url);
         Map<String, String> nscontext = Map.of("wfs", "http://www.opengis.net/wfs");
         XmlAssert.assertThat(caps).withNamespaceContext(nscontext).hasXPath("/wfs:WFS_Capabilities");
     }
@@ -73,20 +72,23 @@ abstract class WfsApplicationTest {
     @Test
     void capabilitiesUseForwardedPrefix(@LocalServerPort int servicePort) {
         String url = "http://localhost:%d/wfs?SERVICE=WFS&REQUEST=GETCAPABILITIES&VERSION=1.1.0".formatted(servicePort);
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Forwarded-Proto", "https");
-        headers.set("X-Forwarded-Host", "example.com");
-        headers.set("X-Forwarded-Prefix", "/geoserver/cloud");
 
-        ResponseEntity<String> response = restTemplate.exchange(url, GET, new HttpEntity<>(headers), String.class);
+        EntityExchangeResult<String> response = restClient
+                .get()
+                .uri(url)
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "example.com")
+                .header("X-Forwarded-Prefix", "/geoserver/cloud")
+                .exchange()
+                .returnResult(String.class);
 
-        assertThat(response.getBody()).contains("https://example.com/geoserver/cloud/wfs");
+        assertThat(response.getResponseBody()).contains("https://example.com/geoserver/cloud/wfs");
     }
 
     @Test
     void wfsGetCapabilitiesOutputFormatsTest(@LocalServerPort int servicePort) {
         String url = "http://localhost:%d/wfs?SERVICE=WFS&REQUEST=GETCAPABILITIES&VERSION=1.1.0".formatted(servicePort);
-        String caps = restTemplate.getForObject(url, String.class);
+        String caps = getResponseBody(url);
 
         Map<String, String> nscontext =
                 Map.of("wfs", "http://www.opengis.net/wfs", "ows", "http://www.opengis.net/ows");
@@ -104,11 +106,12 @@ abstract class WfsApplicationTest {
         String url = "http://localhost:%d/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=topp:doesnotexist"
                 .formatted(servicePort);
 
-        ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri(url).exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         Map<String, String> nscontext = Map.of("ows", "http://www.opengis.net/ows/1.1");
-        XmlAssert.assertThat(response.getBody())
+        XmlAssert.assertThat(response.getResponseBody())
                 .withNamespaceContext(nscontext)
                 .valueByXPath("/ows:ExceptionReport/@version")
                 .isEqualTo("2.0.0");
@@ -190,7 +193,11 @@ abstract class WfsApplicationTest {
         String url =
                 "http://localhost:%d/%s/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=roads&outputFormat=application/json"
                         .formatted(port, workspace);
-        return restTemplate.getForObject(url, String.class);
+        return getResponseBody(url);
+    }
+
+    private String getResponseBody(String url) {
+        return restClient.get().uri(url).exchange().returnResult(String.class).getResponseBody();
     }
 
     private void addWorkspace(String name) {

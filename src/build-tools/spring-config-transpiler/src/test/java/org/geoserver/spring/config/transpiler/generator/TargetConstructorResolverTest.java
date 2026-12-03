@@ -58,7 +58,7 @@ class TargetConstructorResolverTest {
         List<ConstructorResolution> resolutions =
                 resolveInBothOrders("wcs100ExceptionHandler", LegacyServiceExceptionHandler.class, args);
 
-        assertThat(resolutions).allSatisfy(resolution -> {
+        assertThat(resolutions).isNotEmpty().allSatisfy(resolution -> {
             assertThat(resolution.constructor()).isEqualTo(expected);
             assertThat(resolution.wrappedBeanTypes()).isEmpty();
         });
@@ -184,7 +184,7 @@ class TargetConstructorResolverTest {
     private static Optional<Class<?>> typeKnownBySpring(DefaultListableBeanFactory beanFactory, String beanName) {
         try {
             return Optional.ofNullable(beanFactory.getType(beanName, false));
-        } catch (BeansException e) {
+        } catch (BeansException _) {
             return Optional.empty();
         }
     }
@@ -203,7 +203,7 @@ class TargetConstructorResolverTest {
             RegisteredBean bean = RegisteredBean.of(beanFactory, beanName);
             Executable executable = bean.resolveInstantiationDescriptor().executable();
             return Optional.of((Constructor<?>) executable);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | LinkageError _) {
             // Spring fails on lists, maps and some child beans of the XML: those beans are not compared
             return Optional.empty();
         }

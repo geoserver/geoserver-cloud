@@ -16,17 +16,17 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.xmlunit.assertj3.XmlAssert;
 
 @SpringBootTest(
@@ -34,7 +34,7 @@ import org.xmlunit.assertj3.XmlAssert;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"geoserver.services=wps"})
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class WpsApplicationTest {
 
     static @TempDir Path datadir;
@@ -48,12 +48,14 @@ class WpsApplicationTest {
         registry.add("gwc.cache-directory", gwcdir::toAbsolutePath);
     }
 
-    private TestRestTemplate restTemplate = new TestRestTemplate("admin", "geoserver");
+    private RestTestClient restClient = RestTestClient.bindToServer()
+            .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+            .build();
 
     @Test
     void owsGetCapabilitiesSmokeTest(@LocalServerPort int servicePort) {
         String url = "http://localhost:%d/ows?SERVICE=WPS&REQUEST=GETCAPABILITIES&VERSION=1.0.0".formatted(servicePort);
-        String caps = restTemplate.getForObject(url, String.class);
+        String caps = getResponseBody(url);
         Map<String, String> nscontext = Map.of("wps", "http://www.opengis.net/wps/1.0.0");
         XmlAssert.assertThat(caps).withNamespaceContext(nscontext).hasXPath("/wps:Capabilities");
     }
@@ -61,7 +63,7 @@ class WpsApplicationTest {
     @Test
     void wpsGetCapabilitiesSmokeTest(@LocalServerPort int servicePort) {
         String url = "http://localhost:%d/wps?SERVICE=WPS&REQUEST=GETCAPABILITIES&VERSION=1.0.0".formatted(servicePort);
-        String caps = restTemplate.getForObject(url, String.class);
+        String caps = getResponseBody(url);
         Map<String, String> nscontext = Map.of("wps", "http://www.opengis.net/wps/1.0.0");
         XmlAssert.assertThat(caps).withNamespaceContext(nscontext).hasXPath("/wps:Capabilities");
     }
@@ -71,7 +73,7 @@ class WpsApplicationTest {
     void wcsRequestRejected(@LocalServerPort int servicePort) {
         String url = "http://localhost:%d/ows?SERVICE=WCS&REQUEST=GetCapabilities".formatted(servicePort);
 
-        String response = restTemplate.getForObject(url, String.class);
+        String response = getResponseBody(url);
 
         assertThat(response).contains("ExceptionReport").contains("No service: ( WCS )");
     }
@@ -82,9 +84,14 @@ class WpsApplicationTest {
     void otherEndpointsNotServed(String endpoint, @LocalServerPort int servicePort) {
         String url = "http://localhost:%d/%s?REQUEST=GetCapabilities".formatted(servicePort, endpoint);
 
-        ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri(url).exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    private String getResponseBody(String url) {
+        return restClient.get().uri(url).exchange().returnResult(String.class).getResponseBody();
     }
 
     /**
