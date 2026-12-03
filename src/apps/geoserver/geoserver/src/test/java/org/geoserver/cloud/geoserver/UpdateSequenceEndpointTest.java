@@ -12,15 +12,15 @@ import org.geoserver.cloud.autoconfigure.catalog.event.UpdateSequenceController.
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * Verifies the update-sequence admin endpoint answers at {@code /admin/updatesequence} in the combined application,
@@ -31,7 +31,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * <p>The GET operation has no {@code @RolesAllowed} restriction, unlike the POST operation that advances the sequence:
  * this test documents that current, intentional behavior rather than a gap to close.
  */
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
         classes = GeoServerApplication.class,
         webEnvironment = WebEnvironment.RANDOM_PORT,
@@ -48,15 +48,16 @@ class UpdateSequenceEndpointTest {
     }
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Test
     void getRespondsAnonymouslyAtRootAdminPath(@LocalServerPort int port) {
         String url = "http://localhost:%d/admin/updatesequence".formatted(port);
-        ResponseEntity<UpdateSeq> response = restTemplate.getForEntity(url, UpdateSeq.class);
+        EntityExchangeResult<UpdateSeq> response =
+                restClient.get().uri(url).exchange().returnResult(UpdateSeq.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(OK);
-        UpdateSeq body = response.getBody();
+        assertThat(response.getStatus()).isEqualTo(OK);
+        UpdateSeq body = response.getResponseBody();
         assertThat(body).isNotNull();
         assertThat(body.observed()).isGreaterThanOrEqualTo(0L);
         assertThat(body.real()).isGreaterThanOrEqualTo(0L);

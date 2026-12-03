@@ -11,16 +11,16 @@ import org.geoserver.cloud.geoserver.GeoServerApplication;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.xmlunit.assertj3.XmlAssert;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
         classes = GeoServerApplication.class,
         webEnvironment = WebEnvironment.RANDOM_PORT,
@@ -42,7 +42,9 @@ class WmsApplicationDataDirectoryTest extends WmsApplicationTest {
 
     private String baseURL;
 
-    private TestRestTemplate restTemplate = new TestRestTemplate("admin", "geoserver");
+    private RestTestClient restClient = RestTestClient.bindToServer()
+            .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+            .build();
 
     @BeforeEach
     void setUp(@LocalServerPort int servicePort) {
@@ -52,7 +54,8 @@ class WmsApplicationDataDirectoryTest extends WmsApplicationTest {
     @Test
     void getCapabilitiesSmokeTest() {
         String url = baseURL + "?SERVICE=WMS&REQUEST=GETCAPABILITIES&VERSION=1.3.0";
-        String caps = restTemplate.getForObject(url, String.class);
+        String caps =
+                restClient.get().uri(url).exchange().returnResult(String.class).getResponseBody();
         Map<String, String> nscontext = Map.of("wms", "http://www.opengis.net/wms");
         XmlAssert.assertThat(caps).withNamespaceContext(nscontext).hasXPath("/wms:WMS_Capabilities");
     }

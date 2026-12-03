@@ -16,19 +16,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
         classes = GeoServerApplication.class,
         webEnvironment = WebEnvironment.RANDOM_PORT,
@@ -54,7 +54,7 @@ class GeoWebCacheApplicationStartupTest {
     private Environment env;
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Test
     void serviceName() {
@@ -69,11 +69,15 @@ class GeoWebCacheApplicationStartupTest {
     // the update sequence endpoint is served under the base path of the service
     @Test
     void basePath() {
-        TestRestTemplate admin = restTemplate.withBasicAuth("admin", "geoserver");
+        RestTestClient admin = restClient
+                .mutate()
+                .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+                .build();
 
-        ResponseEntity<String> response = admin.getForEntity("/gwc/admin/updatesequence", String.class);
+        EntityExchangeResult<String> response =
+                admin.get().uri("/gwc/admin/updatesequence").exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(OK);
+        assertThat(response.getStatus()).isEqualTo(OK);
     }
 
     @Test

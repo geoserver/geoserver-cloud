@@ -20,16 +20,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * Verifies that the GeoServer REST API and GWC's own REST API answer correctly when both services run in the same
@@ -44,7 +44,7 @@ import org.springframework.test.context.DynamicPropertySource;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"geoserver.services=restconfig,gwc"})
 @ActiveProfiles("datadir")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class RestAndGwcCoexistenceTest {
 
     static @TempDir Path datadir;
@@ -56,14 +56,17 @@ class RestAndGwcCoexistenceTest {
     }
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Autowired
     private ConfigurableApplicationContext context;
 
     @BeforeEach
     void authenticateAsAdmin() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        restClient = restClient
+                .mutate()
+                .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+                .build();
     }
 
     @Test
@@ -80,8 +83,8 @@ class RestAndGwcCoexistenceTest {
 
     @Test
     void gwcRestApiKeepsAnsweringJson() {
-        ResponseEntity<String> response = assertContentType("/gwc/rest/layers", APPLICATION_JSON);
-        JsonElement parsed = JsonParser.parseString(response.getBody());
+        EntityExchangeResult<String> response = assertContentType("/gwc/rest/layers", APPLICATION_JSON);
+        JsonElement parsed = JsonParser.parseString(response.getResponseBody());
         assertThat(parsed.isJsonArray()).isTrue();
     }
 
@@ -91,12 +94,13 @@ class RestAndGwcCoexistenceTest {
         assertContentType("/gwc/rest/layers.xml", APPLICATION_XML);
     }
 
-    private ResponseEntity<String> assertContentType(String uri, MediaType expected) {
-        ResponseEntity<String> response = restTemplate.getForEntity(uri, String.class);
-        assertThat(response.getStatusCode())
-                .as("%s -> %s", uri, response.getBody())
+    private EntityExchangeResult<String> assertContentType(String uri, MediaType expected) {
+        EntityExchangeResult<String> response =
+                restClient.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(response.getStatus())
+                .as("%s -> %s", uri, response.getResponseBody())
                 .isEqualTo(OK);
-        MediaType contentType = response.getHeaders().getContentType();
+        MediaType contentType = response.getResponseHeaders().getContentType();
         assertThat(contentType).isNotNull();
         assertThat(contentType.isCompatibleWith(expected))
                 .as("%s: expected %s got %s", uri, expected, contentType)

@@ -15,16 +15,16 @@ import org.geoserver.cloud.geoserver.SpringMvcOwnership;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * Verifies that the Wicket web UI keeps answering correctly when it runs alongside the REST configuration service in
@@ -41,7 +41,7 @@ import org.springframework.test.context.DynamicPropertySource;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"geoserver.services=webui,restconfig"})
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class WebUiAndRestConfigCoexistenceTest {
 
     static @TempDir Path datadir;
@@ -53,7 +53,7 @@ class WebUiAndRestConfigCoexistenceTest {
     }
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Autowired
     private ConfigurableApplicationContext context;
@@ -65,8 +65,8 @@ class WebUiAndRestConfigCoexistenceTest {
 
     @Test
     void wicketPageRenders() {
-        ResponseEntity<String> response = assertContentType("/web/", TEXT_HTML);
-        assertThat(response.getBody()).contains("GeoServer");
+        EntityExchangeResult<String> response = assertContentType("/web/", TEXT_HTML);
+        assertThat(response.getResponseBody()).contains("GeoServer");
     }
 
     /**
@@ -77,17 +77,18 @@ class WebUiAndRestConfigCoexistenceTest {
     @Test
     void wicketPackageResourceIsServed() {
         MediaType textCss = MediaType.valueOf("text/css");
-        ResponseEntity<String> response = assertContentType(
+        EntityExchangeResult<String> response = assertContentType(
                 "/web/wicket/resource/org.geoserver.web.GeoServerBasePage/geoserver-cloud.css", textCss);
-        assertThat(response.getBody()).contains(".unused");
+        assertThat(response.getResponseBody()).contains(".unused");
     }
 
-    private ResponseEntity<String> assertContentType(String uri, MediaType expected) {
-        ResponseEntity<String> response = restTemplate.getForEntity(uri, String.class);
-        assertThat(response.getStatusCode())
-                .as("%s -> %s", uri, response.getBody())
+    private EntityExchangeResult<String> assertContentType(String uri, MediaType expected) {
+        EntityExchangeResult<String> response =
+                restClient.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(response.getStatus())
+                .as("%s -> %s", uri, response.getResponseBody())
                 .isEqualTo(OK);
-        MediaType contentType = response.getHeaders().getContentType();
+        MediaType contentType = response.getResponseHeaders().getContentType();
         assertThat(contentType).isNotNull();
         assertThat(contentType.isCompatibleWith(expected))
                 .as("%s: expected %s got %s", uri, expected, contentType)
