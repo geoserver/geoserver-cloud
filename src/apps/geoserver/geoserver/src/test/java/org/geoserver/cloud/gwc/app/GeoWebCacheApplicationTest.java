@@ -39,8 +39,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -48,20 +47,21 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 @SpringBootTest(
         classes = GeoServerApplication.class,
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"geoserver.services=gwc"})
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @Import(GeoWebCacheApplicationTest.LocalWorkspaceProbe.class)
 abstract class GeoWebCacheApplicationTest {
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Autowired
     @Qualifier("rawCatalog")
@@ -91,22 +91,23 @@ abstract class GeoWebCacheApplicationTest {
 
     @BeforeEach
     void before() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
-        String rootUri = restTemplate.getRootUri();
-        assertThat(rootUri).isNotEmpty();
+        restClient = restClient
+                .mutate()
+                .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+                .build();
     }
 
     @Test
     void testRESTDefaultContentType() {
-        ResponseEntity<String> response = testGetRequestContentType("/gwc/rest/layers", APPLICATION_JSON);
-        JsonElement parsed = JsonParser.parseString(response.getBody());
+        EntityExchangeResult<String> response = testGetRequestContentType("/gwc/rest/layers", APPLICATION_JSON);
+        JsonElement parsed = JsonParser.parseString(response.getResponseBody());
         assertThat(parsed.isJsonArray()).isTrue();
     }
 
     @Test
     void testRESTPathExtensionContentNegotiationJson() {
-        ResponseEntity<String> response = testGetRequestContentType("/gwc/rest/layers.json", APPLICATION_JSON);
-        JsonElement parsed = JsonParser.parseString(response.getBody());
+        EntityExchangeResult<String> response = testGetRequestContentType("/gwc/rest/layers.json", APPLICATION_JSON);
+        JsonElement parsed = JsonParser.parseString(response.getResponseBody());
         assertThat(parsed.isJsonArray()).isTrue();
 
         testGetRequestContentType("/gwc/rest/layers.xml", APPLICATION_XML);
@@ -120,21 +121,25 @@ abstract class GeoWebCacheApplicationTest {
     @ParameterizedTest
     @ValueSource(strings = {"/gwc/rest/layers", "/gwc/rest/layers.json"})
     void deniedRestGetsAccessDeniedPage(String uri) throws IOException, PasswordPolicyException {
-        ResponseEntity<String> response = userWithoutAdminRole().getForEntity(uri, String.class);
+        EntityExchangeResult<String> response =
+                userWithoutAdminRole().get().uri(uri).exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(response.getBody()).contains("Access Denied");
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getResponseBody()).contains("Access Denied");
     }
 
     /** A client for a user without roles, added to the default user group service on first use. */
-    private TestRestTemplate userWithoutAdminRole() throws IOException, PasswordPolicyException {
+    private RestTestClient userWithoutAdminRole() throws IOException, PasswordPolicyException {
         GeoServerUserGroupStore store =
                 securityManager.loadUserGroupService("default").createStore();
         if (store.getUserByUsername("viewer") == null) {
             store.addUser(store.createUserObject("viewer", "viewer", true));
             store.store();
         }
-        return restTemplate.withBasicAuth("viewer", "viewer");
+        return restClient
+                .mutate()
+                .defaultHeaders(headers -> headers.setBasicAuth("viewer", "viewer"))
+                .build();
     }
 
     // the tile layers listed by the capabilities of a workspace depend on the local workspace
@@ -143,9 +148,10 @@ abstract class GeoWebCacheApplicationTest {
         addWorkspace("wmtsws");
         String uri = "/wmtsws/gwc/service/wmts?service=WMTS&version=1.0.0&request=GetCapabilities";
 
-        ResponseEntity<String> response = restTemplate.getForEntity(uri, String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri(uri).exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
         assertThat(localWorkspace.lastWorkspaceName()).isEqualTo("wmtsws");
     }
 
@@ -155,9 +161,10 @@ abstract class GeoWebCacheApplicationTest {
     void wmsEndpointsNotServed(String endpoint) {
         String uri = endpoint + "?service=WMS&version=1.1.1&request=GetMap";
 
-        ResponseEntity<String> response = restTemplate.getForEntity(uri, String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri(uri).exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     // GeoWebCache renders a tile by sending a WMS request of its own to the dispatcher
@@ -183,10 +190,11 @@ abstract class GeoWebCacheApplicationTest {
         }
     }
 
-    protected ResponseEntity<String> testGetRequestContentType(String uri, MediaType expected) {
-        ResponseEntity<String> response = restTemplate.getForEntity(uri, String.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        @Nullable MediaType contentType = response.getHeaders().getContentType();
+    protected EntityExchangeResult<String> testGetRequestContentType(String uri, MediaType expected) {
+        EntityExchangeResult<String> response =
+                restClient.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        @Nullable MediaType contentType = response.getResponseHeaders().getContentType();
         assertThat(contentType).isNotNull();
         assertThat(contentType.isCompatibleWith(expected))
                 .as("expected %s got %s".formatted(expected, contentType))
@@ -210,9 +218,10 @@ abstract class GeoWebCacheApplicationTest {
                 """;
         String uri = "/gwc/rest/seed/workspace:layer.xml";
 
-        ResponseEntity<String> response = restTemplate.postForEntity(URI.create(uri), payload, String.class);
-        HttpStatusCode statusCode = response.getStatusCode();
-        String body = response.getBody();
+        EntityExchangeResult<String> response =
+                restClient.post().uri(URI.create(uri)).body(payload).exchange().returnResult(String.class);
+        HttpStatusCode statusCode = response.getStatus();
+        String body = response.getResponseBody();
 
         // SeedService will throw a 500 error when the layer is not found
         // it's ok we just need to check it doesn't result in an "ambiguous handler mapping" error

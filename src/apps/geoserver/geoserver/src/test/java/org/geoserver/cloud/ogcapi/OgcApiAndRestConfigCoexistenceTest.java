@@ -16,15 +16,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * Verifies that the OGC API Features extension and the REST API answer correctly when the WFS and REST configuration
@@ -40,7 +40,7 @@ import org.springframework.test.context.DynamicPropertySource;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"geoserver.services=wfs,restconfig"})
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class OgcApiAndRestConfigCoexistenceTest {
 
     static @TempDir Path datadir;
@@ -55,11 +55,14 @@ class OgcApiAndRestConfigCoexistenceTest {
     private ConfigurableApplicationContext context;
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @BeforeEach
     void authenticateAsAdmin() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        restClient = restClient
+                .mutate()
+                .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+                .build();
     }
 
     @Test
@@ -69,20 +72,21 @@ class OgcApiAndRestConfigCoexistenceTest {
 
     @Test
     void landingPageAnswersJson() {
-        OgcApiFeaturesRequests.assertLandingPageAnswersJson(restTemplate);
+        OgcApiFeaturesRequests.assertLandingPageAnswersJson(restClient);
     }
 
     @Test
     void conformanceAnswersJson() {
-        OgcApiFeaturesRequests.assertConformanceAnswersJson(restTemplate);
+        OgcApiFeaturesRequests.assertConformanceAnswersJson(restClient);
     }
 
     @Test
     void restApiKeepsAnsweringJson() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/rest/workspaces", String.class);
-        assertThat(response.getStatusCode()).as("%s", response.getBody()).isEqualTo(OK);
-        assertThat(response.getHeaders().getContentType()).isNotNull();
-        assertThat(response.getHeaders().getContentType().isCompatibleWith(APPLICATION_JSON))
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/rest/workspaces").exchange().returnResult(String.class);
+        assertThat(response.getStatus()).as("%s", response.getResponseBody()).isEqualTo(OK);
+        assertThat(response.getResponseHeaders().getContentType()).isNotNull();
+        assertThat(response.getResponseHeaders().getContentType().isCompatibleWith(APPLICATION_JSON))
                 .isTrue();
     }
 }

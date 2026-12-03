@@ -11,9 +11,9 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * OGC API Features requests shared by the role combinations that run the extension, each hitting a different Spring MVC
@@ -29,30 +29,31 @@ final class OgcApiFeaturesRequests {
         // static assertions only
     }
 
-    static void assertLandingPageAnswersJson(TestRestTemplate restTemplate) {
-        JsonObject landingPage = getJsonObject(restTemplate, LANDING_PAGE);
+    static void assertLandingPageAnswersJson(RestTestClient restClient) {
+        JsonObject landingPage = getJsonObject(restClient, LANDING_PAGE);
         assertThat(landingPage.has("links")).as("landing page: %s", landingPage).isTrue();
     }
 
-    static void assertConformanceAnswersJson(TestRestTemplate restTemplate) {
-        JsonObject conformance = getJsonObject(restTemplate, CONFORMANCE);
+    static void assertConformanceAnswersJson(RestTestClient restClient) {
+        JsonObject conformance = getJsonObject(restClient, CONFORMANCE);
         assertThat(conformance.has("conformsTo"))
                 .as("conformance: %s", conformance)
                 .isTrue();
     }
 
-    private static JsonObject getJsonObject(TestRestTemplate restTemplate, String uri) {
-        ResponseEntity<String> response = restTemplate.getForEntity(uri, String.class);
-        assertThat(response.getStatusCode())
-                .as("%s -> %s", uri, response.getBody())
+    private static JsonObject getJsonObject(RestTestClient restClient, String uri) {
+        EntityExchangeResult<String> response =
+                restClient.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(response.getStatus())
+                .as("%s -> %s", uri, response.getResponseBody())
                 .isEqualTo(OK);
 
-        MediaType contentType = response.getHeaders().getContentType();
+        MediaType contentType = response.getResponseHeaders().getContentType();
         assertThat(contentType).as("%s content type", uri).isNotNull();
         assertThat(contentType.isCompatibleWith(APPLICATION_JSON))
                 .as("%s: expected %s got %s", uri, APPLICATION_JSON, contentType)
                 .isTrue();
 
-        return JsonParser.parseString(response.getBody()).getAsJsonObject();
+        return JsonParser.parseString(response.getResponseBody()).getAsJsonObject();
     }
 }

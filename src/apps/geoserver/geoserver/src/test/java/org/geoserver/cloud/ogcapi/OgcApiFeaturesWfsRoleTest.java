@@ -15,14 +15,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * Verifies that the OGC API Features extension, which the WFS service activates, answers without taking Spring MVC over
@@ -38,7 +38,7 @@ import org.springframework.test.context.DynamicPropertySource;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"geoserver.services=wfs"})
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class OgcApiFeaturesWfsRoleTest {
 
     static @TempDir Path datadir;
@@ -53,7 +53,7 @@ class OgcApiFeaturesWfsRoleTest {
     private ConfigurableApplicationContext context;
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Test
     void springBootOwnsSpringMvc() {
@@ -73,11 +73,11 @@ class OgcApiFeaturesWfsRoleTest {
 
     @Test
     void landingPageAnswersJson() {
-        OgcApiFeaturesRequests.assertLandingPageAnswersJson(restTemplate);
+        OgcApiFeaturesRequests.assertLandingPageAnswersJson(restClient);
     }
 
     @Test
     void conformanceAnswersJson() {
-        OgcApiFeaturesRequests.assertConformanceAnswersJson(restTemplate);
+        OgcApiFeaturesRequests.assertConformanceAnswersJson(restClient);
     }
 }

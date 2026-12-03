@@ -16,19 +16,16 @@ import org.geoserver.cloud.geoserver.GeoServerApplication;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
@@ -48,7 +45,7 @@ import org.testcontainers.utility.MountableFile;
         classes = GeoServerApplication.class,
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"geoserver.services=restconfig"})
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @ActiveProfiles("pgconfigjndi")
 @Testcontainers(disabledWithoutDocker = true)
 class ParquetryRestApiIT {
@@ -90,11 +87,14 @@ class ParquetryRestApiIT {
     }
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Test
     void geoParquetStoreOverS3RestWorkflow() {
-        TestRestTemplate admin = restTemplate.withBasicAuth("admin", "geoserver");
+        RestTestClient admin = restClient
+                .mutate()
+                .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+                .build();
 
         createWorkspace(admin);
         createGeoParquetDataStore(admin);
@@ -117,24 +117,26 @@ class ParquetryRestApiIT {
      * parameters persisted in the catalog backend, proving the store survives the round-trip and the file is reachable
      * through the s3proxy endpoint after initial creation.
      */
-    private void recalculateBounds(TestRestTemplate admin, String typeName) {
+    private void recalculateBounds(RestTestClient admin, String typeName) {
         String uri = "/rest/workspaces/%s/datastores/%s/featuretypes/%s?recalculate=nativebbox,latlonbbox"
                 .formatted(WORKSPACE, STORE, typeName);
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.TEXT_XML);
         String body = "<featureType><name>%s</name></featureType>".formatted(typeName);
-        ResponseEntity<String> response =
-                admin.exchange(uri, HttpMethod.PUT, new HttpEntity<>(body, headers), String.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        EntityExchangeResult<String> response = admin.put()
+                .uri(uri)
+                .contentType(MediaType.TEXT_XML)
+                .body(body)
+                .exchange()
+                .returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
     }
 
-    private void createWorkspace(TestRestTemplate admin) {
+    private void createWorkspace(RestTestClient admin) {
         String body = "<workspace><name>%s</name></workspace>".formatted(WORKSPACE);
-        ResponseEntity<String> response = postXml(admin, "/rest/workspaces", body);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        EntityExchangeResult<String> response = postXml(admin, "/rest/workspaces", body);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.CREATED);
     }
 
-    private void createGeoParquetDataStore(TestRestTemplate admin) {
+    private void createGeoParquetDataStore(RestTestClient admin) {
         String endpoint = "http://%s:%d".formatted(s3proxy.getHost(), s3proxy.getMappedPort(80));
         String body =
                 """
@@ -152,35 +154,36 @@ class ParquetryRestApiIT {
                 </dataStore>
                 """
                         .formatted(STORE, BUCKET, endpoint);
-        ResponseEntity<String> response = postXml(admin, "/rest/workspaces/%s/datastores".formatted(WORKSPACE), body);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        EntityExchangeResult<String> response =
+                postXml(admin, "/rest/workspaces/%s/datastores".formatted(WORKSPACE), body);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.CREATED);
     }
 
-    private List<String> listAvailableFeatureTypes(TestRestTemplate admin) {
+    private List<String> listAvailableFeatureTypes(RestTestClient admin) {
         String uri = "/rest/workspaces/%s/datastores/%s/featuretypes.json?list=available".formatted(WORKSPACE, STORE);
-        ResponseEntity<String> response = admin.getForEntity(uri, String.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        DocumentContext json = JsonPath.parse(response.getBody());
+        EntityExchangeResult<String> response = admin.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        DocumentContext json = JsonPath.parse(response.getResponseBody());
         return json.read("$.list.string");
     }
 
-    private void publishFeatureType(TestRestTemplate admin, String typeName) {
+    private void publishFeatureType(RestTestClient admin, String typeName) {
         String body = "<featureType><name>%s</name></featureType>".formatted(typeName);
         String uri = "/rest/workspaces/%s/datastores/%s/featuretypes".formatted(WORKSPACE, STORE);
-        ResponseEntity<String> response = postXml(admin, uri, body);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        EntityExchangeResult<String> response = postXml(admin, uri, body);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.CREATED);
     }
 
     /**
      * Reads back a published feature type and verifies the metadata parquetry computed from the file: the declared CRS
      * and a native bounding box within world bounds.
      */
-    private void assertPublishedFeatureType(TestRestTemplate admin, String typeName) {
+    private void assertPublishedFeatureType(RestTestClient admin, String typeName) {
         String uri = "/rest/workspaces/%s/datastores/%s/featuretypes/%s.json".formatted(WORKSPACE, STORE, typeName);
-        ResponseEntity<String> response = admin.getForEntity(uri, String.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        EntityExchangeResult<String> response = admin.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
 
-        DocumentContext json = JsonPath.parse(response.getBody());
+        DocumentContext json = JsonPath.parse(response.getResponseBody());
         String srs = json.read("$.featureType.srs");
         assertThat(srs).isEqualTo("EPSG:4326");
 
@@ -194,9 +197,12 @@ class ParquetryRestApiIT {
         assertThat(maxy).isLessThanOrEqualTo(90);
     }
 
-    private ResponseEntity<String> postXml(TestRestTemplate admin, String uri, String body) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.TEXT_XML);
-        return admin.postForEntity(uri, new HttpEntity<>(body, headers), String.class);
+    private EntityExchangeResult<String> postXml(RestTestClient admin, String uri, String body) {
+        return admin.post()
+                .uri(uri)
+                .contentType(MediaType.TEXT_XML)
+                .body(body)
+                .exchange()
+                .returnResult(String.class);
     }
 }
