@@ -4,6 +4,11 @@
 name: Build and Push Docker images
 on:
   workflow_dispatch:  # Manual trigger - select branch/tag from GitHub UI
+    inputs:
+      version:
+        description: "Version to publish instead of the one in pom.xml, passed to Maven as -Drevision"
+        required: false
+        type: string
   push:
     branches:
       - main
@@ -36,12 +41,72 @@ jobs:
     if: github.repository == 'geoserver/geoserver-cloud'
     uses: ./.github/workflows/geoserver-artifacts.yaml
 
+  # The other jobs read the version from here: each Maven call is one more chance
+  # for Maven Central to refuse a download, and an empty version must stop the run.
+  version:
+    name: Project version
+    if: github.repository == 'geoserver/geoserver-cloud'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        # the key of the Maven cache hashes the poms of the submodule as well
+        submodules: recursive
+
+    - name: Setup Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+        cache: 'maven'
+
+    - name: Cache the Maven distribution
+      uses: actions/cache@v6
+      with:
+        path: ~/.m2/wrapper
+        key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+    - name: Read the project version
+      id: version
+      env:
+        REQUESTED_VERSION: ${{ inputs.version }}
+      run: |
+        overrides=()
+        if [ -n "$REQUESTED_VERSION" ]; then
+          overrides=("-Drevision=$REQUESTED_VERSION")
+        fi
+        version=""
+        for attempt in 1 2 3; do
+          version=$(./mvnw help:evaluate -N -q -DforceStdout -Dexpression=project.version "${overrides[@]}") || version=""
+          if [ -n "$version" ]; then
+            break
+          fi
+          echo "::warning::Attempt $attempt to read the project version failed"
+          sleep 30
+        done
+        if ! [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
+          echo "::error::Invalid project version: '$version'"
+          exit 1
+        fi
+        if [ -n "$REQUESTED_VERSION" ] && [ "$version" != "$REQUESTED_VERSION" ]; then
+          echo "::error::Maven reports version $version instead of the requested $REQUESTED_VERSION"
+          exit 1
+        fi
+        echo "Project version: $version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build-base-images:
-    needs: geoserver-artifacts
+    needs: [geoserver-artifacts, version]
     if: github.repository == 'geoserver/geoserver-cloud'
     name: Base images (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     strategy:
       fail-fast: true
       matrix:
@@ -72,8 +137,9 @@ jobs:
     - name: Build GeoServer submodule artifacts
       uses: ./.github/actions/geoserver-artifacts
 
-    - name: Set version
-      run: echo "VERSION=$(make -s show-version)" >> "$GITHUB_ENV"
+    - name: Build the requested version
+      if: inputs.version != ''
+      run: echo "MAVEN_ARGS=$MAVEN_ARGS -Drevision=$VERSION" >> "$GITHUB_ENV"
 
     - name: Package base images
       run: make package-base-images
@@ -110,11 +176,13 @@ jobs:
         find ~/.m2/repository -name "*SNAPSHOT*" -type d -exec rm -rf {} + 2>/dev/null || true
 
   stitch-base-manifests:
-    needs: build-base-images
+    needs: [build-base-images, version]
     if: github.repository == 'geoserver/geoserver-cloud'
     name: Stitch base image manifests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
     - name: Login to Docker Hub
       uses: docker/login-action@v4
@@ -127,17 +195,6 @@ jobs:
 
     - name: Checkout
       uses: actions/checkout@v7
-      with:
-        submodules: recursive
-
-    - name: Setup Java
-      uses: actions/setup-java@v6
-      with:
-        distribution: 'temurin'
-        java-version: '25'
-
-    - name: Set version
-      run: echo "VERSION=$(make -s show-version)" >> "$GITHUB_ENV"
 
     - name: Download amd64 digests
       uses: actions/download-artifact@v8
@@ -167,11 +224,13 @@ jobs:
         done
 
   build-infrastructure-images:
-    needs: [stitch-base-manifests, geoserver-artifacts]
+    needs: [stitch-base-manifests, geoserver-artifacts, version]
     if: github.repository == 'geoserver/geoserver-cloud'
     name: Infrastructure images (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     strategy:
       fail-fast: true
       matrix:
@@ -202,8 +261,9 @@ jobs:
     - name: Build GeoServer submodule artifacts
       uses: ./.github/actions/geoserver-artifacts
 
-    - name: Set version
-      run: echo "VERSION=$(make -s show-version)" >> "$GITHUB_ENV"
+    - name: Build the requested version
+      if: inputs.version != ''
+      run: echo "MAVEN_ARGS=$MAVEN_ARGS -Drevision=$VERSION" >> "$GITHUB_ENV"
 
     - name: Package infrastructure apps
       run: make package-infrastructure-images
@@ -239,11 +299,13 @@ jobs:
         find ~/.m2/repository -name "*SNAPSHOT*" -type d -exec rm -rf {} + 2>/dev/null || true
 
   build-geoserver-images:
-    needs: [stitch-base-manifests, geoserver-artifacts]
+    needs: [stitch-base-manifests, geoserver-artifacts, version]
     if: github.repository == 'geoserver/geoserver-cloud'
     name: GeoServer image (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -275,8 +337,9 @@ jobs:
     - name: Build GeoServer submodule artifacts
       uses: ./.github/actions/geoserver-artifacts
 
-    - name: Set version
-      run: echo "VERSION=$(make -s show-version)" >> "$GITHUB_ENV"
+    - name: Build the requested version
+      if: inputs.version != ''
+      run: echo "MAVEN_ARGS=$MAVEN_ARGS -Drevision=$VERSION" >> "$GITHUB_ENV"
 
     - name: Package GeoServer app
       run: |
@@ -314,11 +377,13 @@ jobs:
         find ~/.m2/repository -name "*SNAPSHOT*" -type d -exec rm -rf {} + 2>/dev/null || true
 
   stitch-manifests:
-    needs: [build-infrastructure-images, build-geoserver-images]
+    needs: [build-infrastructure-images, build-geoserver-images, version]
     if: github.repository == 'geoserver/geoserver-cloud'
     name: Create multi-platform manifests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
     - name: Login to Docker Hub
       uses: docker/login-action@v4
@@ -356,15 +421,6 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
 
-    - name: Setup Java
-      uses: actions/setup-java@v6
-      with:
-        distribution: 'temurin'
-        java-version: '25'
-
-    - name: Set version
-      run: echo "VERSION=$(make -s show-version)" >> "$GITHUB_ENV"
-
     - name: Create multi-platform manifests
       run: |
         REPO=$(grep -oP '^REPOSITORY=\K.*' docker-build/.env)
@@ -381,12 +437,15 @@ jobs:
         done
 
   sign-images:
-    needs: [stitch-base-manifests, stitch-manifests]
+    needs: [stitch-base-manifests, stitch-manifests, version]
     # Only sign release images (git tags), not SNAPSHOT builds
     if: github.repository == 'geoserver/geoserver-cloud' && startsWith(github.ref, 'refs/tags/')
     name: Sign and Verify Images
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # read by the Makefile instead of asking Maven for the version
+      TAG: ${{ needs.version.outputs.version }}
     steps:
     - name: Login to Docker Hub
       uses: docker/login-action@v4
@@ -396,14 +455,6 @@ jobs:
 
     - name: Checkout
       uses: actions/checkout@v7
-      with:
-        submodules: recursive
-
-    - name: Setup Java
-      uses: actions/setup-java@v6
-      with:
-        distribution: 'temurin'
-        java-version: '25'
 
     - name: Pull all images
       run: |
