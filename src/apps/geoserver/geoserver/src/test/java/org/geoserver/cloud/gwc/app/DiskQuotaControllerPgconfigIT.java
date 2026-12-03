@@ -16,19 +16,16 @@ import org.geoserver.cloud.geoserver.GeoServerApplication;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ApplicationContext;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -61,7 +58,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 // startup) under the "test" profile; the "pgconfigjndi" profile overrides that so only the
 // pgconfig backend is active
 @ActiveProfiles("pgconfigjndi")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @Testcontainers(disabledWithoutDocker = true)
 class DiskQuotaControllerPgconfigIT {
 
@@ -71,7 +68,7 @@ class DiskQuotaControllerPgconfigIT {
     static @TempDir Path datadir;
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Autowired
     private ApplicationContext context;
@@ -104,10 +101,11 @@ class DiskQuotaControllerPgconfigIT {
 
     @Test
     void getDefaultDiskQuotaConfig() {
-        TestRestTemplate authed = restTemplate.withBasicAuth("admin", "geoserver");
-        ResponseEntity<String> resp = authed.getForEntity("/gwc/rest/diskquota", String.class);
-        assertThat(resp.getStatusCode()).as("body: %s", resp.getBody()).isEqualTo(OK);
-        String body = resp.getBody();
+        RestTestClient authed = adminClient();
+        EntityExchangeResult<String> resp =
+                authed.get().uri("/gwc/rest/diskquota").exchange().returnResult(String.class);
+        assertThat(resp.getStatus()).as("body: %s", resp.getResponseBody()).isEqualTo(OK);
+        String body = resp.getResponseBody();
         assertThat(body)
                 .contains("<org.geowebcache.diskquota.DiskQuotaConfig>")
                 .contains("<enabled>")
@@ -122,7 +120,7 @@ class DiskQuotaControllerPgconfigIT {
      */
     @Test
     void putThenGetRoundTripsCustomConfig() {
-        TestRestTemplate authed = restTemplate.withBasicAuth("admin", "geoserver");
+        RestTestClient authed = adminClient();
 
         String payload =
                 """
@@ -135,17 +133,15 @@ class DiskQuotaControllerPgconfigIT {
                 </gwcQuotaConfiguration>
                 """;
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_XML);
-        ResponseEntity<String> putResp = authed.exchange(
-                "/gwc/rest/diskquota", HttpMethod.PUT, new HttpEntity<>(payload, headers), String.class);
-        assertThat(putResp.getStatusCode().is2xxSuccessful())
-                .as("PUT status: %s, body: %s", putResp.getStatusCode(), putResp.getBody())
+        EntityExchangeResult<String> putResp = putQuotaConfiguration(authed, payload);
+        assertThat(putResp.getStatus().is2xxSuccessful())
+                .as("PUT status: %s, body: %s", putResp.getStatus(), putResp.getResponseBody())
                 .isTrue();
 
-        ResponseEntity<String> getResp = authed.getForEntity("/gwc/rest/diskquota", String.class);
-        assertThat(getResp.getStatusCode()).isEqualTo(OK);
-        String body = getResp.getBody();
+        EntityExchangeResult<String> getResp =
+                authed.get().uri("/gwc/rest/diskquota").exchange().returnResult(String.class);
+        assertThat(getResp.getStatus()).isEqualTo(OK);
+        String body = getResp.getResponseBody();
         assertThat(body)
                 .contains("<enabled>true</enabled>")
                 .contains("<cacheCleanUpFrequency>5</cacheCleanUpFrequency>")
@@ -156,7 +152,7 @@ class DiskQuotaControllerPgconfigIT {
 
     @Test
     void putGlobalQuotaRoundTrips() {
-        TestRestTemplate authed = restTemplate.withBasicAuth("admin", "geoserver");
+        RestTestClient authed = adminClient();
 
         // The PUT parser reads the Quota as <value>/<units> via the Quota converter; the GET serializes the Quota by
         // reflection (an <id>/<bytes> pair, no converter), so 750 MiB is read back as 786432000 bytes.
@@ -170,40 +166,57 @@ class DiskQuotaControllerPgconfigIT {
                 </gwcQuotaConfiguration>
                 """;
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_XML);
-        ResponseEntity<String> putResp = authed.exchange(
-                "/gwc/rest/diskquota", HttpMethod.PUT, new HttpEntity<>(payload, headers), String.class);
-        assertThat(putResp.getStatusCode().is2xxSuccessful())
-                .as("PUT status: %s, body: %s", putResp.getStatusCode(), putResp.getBody())
+        EntityExchangeResult<String> putResp = putQuotaConfiguration(authed, payload);
+        assertThat(putResp.getStatus().is2xxSuccessful())
+                .as("PUT status: %s, body: %s", putResp.getStatus(), putResp.getResponseBody())
                 .isTrue();
 
-        ResponseEntity<String> getResp = authed.getForEntity("/gwc/rest/diskquota", String.class);
-        assertThat(getResp.getStatusCode()).isEqualTo(OK);
-        assertThat(getResp.getBody())
+        EntityExchangeResult<String> getResp =
+                authed.get().uri("/gwc/rest/diskquota").exchange().returnResult(String.class);
+        assertThat(getResp.getStatus()).isEqualTo(OK);
+        assertThat(getResp.getResponseBody())
                 .as("750 MiB should read back as 786432000 bytes")
                 .contains("<bytes>" + (750L * 1024 * 1024) + "</bytes>");
     }
 
     @Test
     void postIsMethodNotAllowed() {
-        TestRestTemplate authed = restTemplate.withBasicAuth("admin", "geoserver");
-        ResponseEntity<String> resp = authed.postForEntity("/gwc/rest/diskquota", null, String.class);
-        assertThat(resp.getStatusCode()).isEqualTo(METHOD_NOT_ALLOWED);
+        RestTestClient authed = adminClient();
+        EntityExchangeResult<String> resp =
+                authed.post().uri("/gwc/rest/diskquota").exchange().returnResult(String.class);
+        assertThat(resp.getStatus()).isEqualTo(METHOD_NOT_ALLOWED);
     }
 
     @Test
     void deleteIsMethodNotAllowed() {
-        TestRestTemplate authed = restTemplate.withBasicAuth("admin", "geoserver");
-        ResponseEntity<String> resp = authed.exchange("/gwc/rest/diskquota", HttpMethod.DELETE, null, String.class);
-        assertThat(resp.getStatusCode()).isEqualTo(METHOD_NOT_ALLOWED);
+        RestTestClient authed = adminClient();
+        EntityExchangeResult<String> resp =
+                authed.delete().uri("/gwc/rest/diskquota").exchange().returnResult(String.class);
+        assertThat(resp.getStatus()).isEqualTo(METHOD_NOT_ALLOWED);
     }
 
     @Test
     void getWithoutCredentialsIsRejected() {
-        ResponseEntity<String> resp = restTemplate.getForEntity("/gwc/rest/diskquota", String.class);
-        assertThat(resp.getStatusCode().value())
-                .as("unauthenticated status: %s", resp.getStatusCode())
+        EntityExchangeResult<String> resp =
+                restClient.get().uri("/gwc/rest/diskquota").exchange().returnResult(String.class);
+        assertThat(resp.getStatus().value())
+                .as("unauthenticated status: %s", resp.getStatus())
                 .isIn(401, 403);
+    }
+
+    private RestTestClient adminClient() {
+        return restClient
+                .mutate()
+                .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+                .build();
+    }
+
+    private static EntityExchangeResult<String> putQuotaConfiguration(RestTestClient client, String payload) {
+        return client.put()
+                .uri("/gwc/rest/diskquota")
+                .contentType(MediaType.APPLICATION_XML)
+                .body(payload)
+                .exchange()
+                .returnResult(String.class);
     }
 }

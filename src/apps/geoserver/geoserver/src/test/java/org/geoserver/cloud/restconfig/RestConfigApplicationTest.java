@@ -10,10 +10,8 @@ import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
-import static org.springframework.http.HttpMethod.PUT;
 import static org.springframework.http.HttpStatus.CREATED;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -65,17 +63,18 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.ExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
         classes = GeoServerApplication.class,
         webEnvironment = WebEnvironment.RANDOM_PORT,
@@ -90,7 +89,7 @@ import org.springframework.http.ResponseEntity;
 abstract class RestConfigApplicationTest {
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Autowired
     protected ConfigurableApplicationContext context;
@@ -111,11 +110,19 @@ abstract class RestConfigApplicationTest {
     @ParameterizedTest
     @ValueSource(strings = {"/gwc/rest/layers.json", "/gwc/service/wmts?request=GetCapabilities"})
     void gwcEndpointsNotServed(String uri) {
-        TestRestTemplate admin = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
 
-        ResponseEntity<String> response = admin.getForEntity(uri, String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri(uri).exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(NOT_FOUND);
+        assertThat(response.getStatus()).isEqualTo(NOT_FOUND);
+    }
+
+    private void authenticateAsAdmin() {
+        restClient = restClient
+                .mutate()
+                .defaultHeaders(headers -> headers.setBasicAuth("admin", "geoserver"))
+                .build();
     }
 
     @Test
@@ -313,115 +320,118 @@ abstract class RestConfigApplicationTest {
 
     @Test
     void testAnnonymousForbidden() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/rest", String.class);
-        assertThat(response.getStatusCode()).isEqualTo(FORBIDDEN);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/rest").exchange().returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(FORBIDDEN);
     }
 
     @Test
     void testGatewaySharedAuthenticationForbidden() {
-        restTemplate = restTemplate.withBasicAuth(null, null);
+        EntityExchangeResult<String> response = restClient
+                .get()
+                .uri("/rest")
+                .header("x-gsc-username", "gabe")
+                .header("x-gsc-roles", "ROLE_USER")
+                .exchange()
+                .returnResult(String.class);
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("x-gsc-username", "gabe");
-        headers.set("x-gsc-roles", "ROLE_USER");
-
-        ResponseEntity<String> response;
-
-        response = restTemplate.exchange("/rest", GET, new HttpEntity<>(headers), String.class);
-        assertThat(response.getStatusCode()).isEqualTo(FORBIDDEN);
-        assertThat(response.getBody())
+        assertThat(response.getStatus()).isEqualTo(FORBIDDEN);
+        assertThat(response.getResponseBody())
                 .as("the access denied page must be served whether the classpath holds it exploded or in a jar")
                 .contains("Access Denied");
     }
 
     @Test
     void testGatewaySharedAuthenticationAdmin() {
-        restTemplate = restTemplate.withBasicAuth(null, null);
-
-        HttpHeaders headers = new HttpHeaders();
-
-        headers.set("x-gsc-username", "gabe");
-        headers.set("x-gsc-roles", "ADMIN");
-        ResponseEntity<String> response = restTemplate.exchange("/rest", GET, new HttpEntity<>(headers), String.class);
-        assertThat(response.getStatusCode()).isEqualTo(OK);
+        EntityExchangeResult<String> response = restClient
+                .get()
+                .uri("/rest")
+                .header("x-gsc-username", "gabe")
+                .header("x-gsc-roles", "ADMIN")
+                .exchange()
+                .returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(OK);
     }
 
     // The admin login of the default user service holds ADMIN, mapped by GeoServer to ROLE_ADMINISTRATOR
     @Test
     void adminIncrementsUpdateSequence() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
-        ResponseEntity<String> response = restTemplate.postForEntity("/admin/updatesequence", null, String.class);
-        assertThat(response.getStatusCode()).isEqualTo(OK);
-        assertThat(response.getBody()).contains("\"observed\"", "\"real\"");
+        authenticateAsAdmin();
+        EntityExchangeResult<String> response =
+                restClient.post().uri("/admin/updatesequence").exchange().returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(OK);
+        assertThat(response.getResponseBody()).contains("\"observed\"", "\"real\"");
     }
 
     // The denied POST is forwarded to the access denied page, which must keep the 403
     @Test
     void userCannotIncrementUpdateSequence() {
-        restTemplate = restTemplate.withBasicAuth(null, null);
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("x-gsc-username", "gabe");
-        headers.set("x-gsc-roles", "ROLE_ADMIN");
-
-        HttpEntity<Void> request = new HttpEntity<>(headers);
-        ResponseEntity<String> response = restTemplate.exchange("/admin/updatesequence", POST, request, String.class);
-        assertThat(response.getStatusCode()).isEqualTo(FORBIDDEN);
+        EntityExchangeResult<String> response = restClient
+                .post()
+                .uri("/admin/updatesequence")
+                .header("x-gsc-username", "gabe")
+                .header("x-gsc-roles", "ROLE_ADMIN")
+                .exchange()
+                .returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(FORBIDDEN);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"/rest/workspaces", "/rest/workspaces.json", "/rest/workspaces.xml"})
     void deniedReadGetsAccessDeniedPage(String uri) {
-        ResponseEntity<String> response = restTemplate.exchange(uri, GET, requestWithoutAdminRole(), String.class);
+        EntityExchangeResult<String> response = requestWithoutAdminRole(GET, uri);
         assertAccessDeniedPage(response);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"/rest/workspaces", "/rest/workspaces.json", "/rest/workspaces.xml"})
     void deniedWriteGetsAccessDeniedPage(String uri) {
-        ResponseEntity<String> response = restTemplate.exchange(uri, POST, requestWithoutAdminRole(), String.class);
+        EntityExchangeResult<String> response = requestWithoutAdminRole(POST, uri);
         assertAccessDeniedPage(response);
     }
 
     // The link of the page is relative to the URL of the denied request, three directories below the root here
     @Test
     void deniedPageLinksToTheWebUI() {
-        ResponseEntity<String> response = restTemplate.exchange(
-                "/rest/security/usergroup/users.json", GET, requestWithoutAdminRole(), String.class);
+        EntityExchangeResult<String> response = requestWithoutAdminRole(GET, "/rest/security/usergroup/users.json");
 
         assertAccessDeniedPage(response);
-        assertThat(response.getBody()).contains("<base href=\"../../../\" />");
+        assertThat(response.getResponseBody()).contains("<base href=\"../../../\" />");
     }
 
-    /** A request authenticated by the gateway headers, for a user without the admin role. */
-    private static HttpEntity<Void> requestWithoutAdminRole() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("x-gsc-username", "gabe");
-        headers.set("x-gsc-roles", "ROLE_USER");
-        return new HttpEntity<>(headers);
+    /** Sends a request authenticated by the gateway headers, for a user without the admin role. */
+    private EntityExchangeResult<String> requestWithoutAdminRole(HttpMethod method, String uri) {
+        return restClient
+                .method(method)
+                .uri(uri)
+                .header("x-gsc-username", "gabe")
+                .header("x-gsc-roles", "ROLE_USER")
+                .exchange()
+                .returnResult(String.class);
     }
 
-    private static void assertAccessDeniedPage(ResponseEntity<String> response) {
-        assertThat(response.getStatusCode()).isEqualTo(FORBIDDEN);
-        assertThat(response.getBody()).contains("Access Denied");
+    private static void assertAccessDeniedPage(EntityExchangeResult<String> response) {
+        assertThat(response.getStatus()).isEqualTo(FORBIDDEN);
+        assertThat(response.getResponseBody()).contains("Access Denied");
     }
 
     @Test
     void testBasicAdminAccess() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
         testPathExtensionContentType("/rest", TEXT_HTML);
         testPathExtensionContentType("/rest/index", TEXT_HTML);
     }
 
     @Test
     void testDefaultContentType() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
         testPathExtensionContentType("/rest/workspaces", APPLICATION_JSON);
         testPathExtensionContentType("/rest/layers", APPLICATION_JSON);
     }
 
     @Test
     void testPathExtensionContentNegotiation() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
         testPathExtensionContentType("/rest/styles/line.json", APPLICATION_JSON);
         testPathExtensionContentType("/rest/styles/line.xml", APPLICATION_XML);
         testPathExtensionContentType("/rest/styles/line.html", TEXT_HTML);
@@ -439,27 +449,29 @@ abstract class RestConfigApplicationTest {
      */
     @Test
     void testResourceEndpointPathContainingGwc() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
 
-        ResponseEntity<String> response = restTemplate.getForEntity("/rest/resource/gwc-gs.xml", String.class);
-        assertThat(response.getStatusCode()).isEqualTo(OK);
-        assertThat(response.getBody()).contains("GeoServerGWCConfig");
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/rest/resource/gwc-gs.xml").exchange().returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(OK);
+        assertThat(response.getResponseBody()).contains("GeoServerGWCConfig");
 
-        response = restTemplate.getForEntity("/rest/resource/gwcfoo", String.class);
-        assertThat(response.getStatusCode()).isEqualTo(NOT_FOUND);
+        response = restClient.get().uri("/rest/resource/gwcfoo").exchange().returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(NOT_FOUND);
     }
 
     /** Directory variant of issue #913: listing a directory whose name starts with {@code gwc} */
     @Test
     void testResourceEndpointDirectoryNameContainingGwc() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
 
         try {
             putTextResource("/rest/resource/gwc913dir/child.txt", "issue #913 directory probe");
 
-            ResponseEntity<String> listing = restTemplate.getForEntity("/rest/resource/gwc913dir", String.class);
-            assertThat(listing.getStatusCode()).isEqualTo(OK);
-            assertThat(listing.getBody()).contains("child.txt");
+            EntityExchangeResult<String> listing =
+                    restClient.get().uri("/rest/resource/gwc913dir").exchange().returnResult(String.class);
+            assertThat(listing.getStatus()).isEqualTo(OK);
+            assertThat(listing.getResponseBody()).contains("child.txt");
         } finally {
             deleteResourceQuietly("/rest/resource/gwc913dir");
         }
@@ -468,37 +480,43 @@ abstract class RestConfigApplicationTest {
     /** Round trip through the resource REST API on a file path containing {@code /gwc}, see issue #913 */
     @Test
     void testResourceEndpointRoundTripOnGwcPrefixedFileName() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
 
         String file = "/rest/resource/styles/gwc-913-probe.txt";
         String contents = "issue #913 round trip probe";
         try {
             putTextResource(file, contents);
 
-            ResponseEntity<String> get = restTemplate.getForEntity(file, String.class);
-            assertThat(get.getStatusCode()).isEqualTo(OK);
-            assertThat(get.getBody()).isEqualTo(contents);
+            EntityExchangeResult<String> get =
+                    restClient.get().uri(file).exchange().returnResult(String.class);
+            assertThat(get.getStatus()).isEqualTo(OK);
+            assertThat(get.getResponseBody()).isEqualTo(contents);
 
-            ResponseEntity<Void> delete = restTemplate.exchange(file, DELETE, null, Void.class);
-            assertThat(delete.getStatusCode()).isEqualTo(OK);
+            ExchangeResult delete = restClient.delete().uri(file).exchange().returnResult();
+            assertThat(delete.getStatus()).isEqualTo(OK);
 
-            ResponseEntity<String> afterDelete = restTemplate.getForEntity(file, String.class);
-            assertThat(afterDelete.getStatusCode()).isEqualTo(NOT_FOUND);
+            EntityExchangeResult<String> afterDelete =
+                    restClient.get().uri(file).exchange().returnResult(String.class);
+            assertThat(afterDelete.getStatus()).isEqualTo(NOT_FOUND);
         } finally {
             deleteResourceQuietly(file);
         }
     }
 
     private void putTextResource(String path, String contents) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.TEXT_PLAIN);
-        ResponseEntity<Void> put = restTemplate.exchange(path, PUT, new HttpEntity<>(contents, headers), Void.class);
-        assertThat(put.getStatusCode()).isIn(OK, CREATED);
+        ExchangeResult put = restClient
+                .put()
+                .uri(path)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(contents)
+                .exchange()
+                .returnResult();
+        assertThat(put.getStatus()).isIn(OK, CREATED);
     }
 
     private void deleteResourceQuietly(String path) {
         try {
-            restTemplate.exchange(path, DELETE, null, Void.class);
+            restClient.delete().uri(path).exchange();
         } catch (RuntimeException _) {
             // ignore, the assertion failure is the interesting outcome
         }
@@ -527,7 +545,7 @@ abstract class RestConfigApplicationTest {
      */
     @Test
     void wfsSettingsRoundTripPreservesOgcApiFeaturesConformance() {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
 
         try {
             storeFeatureConformance();
@@ -554,7 +572,7 @@ abstract class RestConfigApplicationTest {
      */
     @Test
     void featureTypeRoundTripPreservesOgcApiLinks(@TempDir Path storeDirectory) throws IOException {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
 
         try {
             createVectorLayer(storeDirectory, "ogcapilinks", "ogcapilinksstore", "roads");
@@ -582,7 +600,7 @@ abstract class RestConfigApplicationTest {
      */
     @Test
     void featureTypeRoundTripPreservesStoredQueryConfiguration(@TempDir Path storeDirectory) throws IOException {
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
 
         try {
             createVectorLayer(storeDirectory, "storedquery", "storedquerystore", "roads");
@@ -624,14 +642,17 @@ abstract class RestConfigApplicationTest {
     private void roundTripFeatureType(String workspace, String store, String featureType) {
         String uri = "/rest/workspaces/%s/datastores/%s/featuretypes/%s.json".formatted(workspace, store, featureType);
 
-        ResponseEntity<String> get = restTemplate.getForEntity(uri, String.class);
-        assertThat(get.getStatusCode()).isEqualTo(OK);
+        EntityExchangeResult<String> get = restClient.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(get.getStatus()).isEqualTo(OK);
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(APPLICATION_JSON);
-        ResponseEntity<String> put =
-                restTemplate.exchange(uri, PUT, new HttpEntity<>(get.getBody(), headers), String.class);
-        assertThat(put.getStatusCode()).isEqualTo(OK);
+        EntityExchangeResult<String> put = restClient
+                .put()
+                .uri(uri)
+                .contentType(APPLICATION_JSON)
+                .body(get.getResponseBody())
+                .exchange()
+                .returnResult(String.class);
+        assertThat(put.getStatus()).isEqualTo(OK);
     }
 
     private void storeFeatureConformance() {
@@ -651,23 +672,31 @@ abstract class RestConfigApplicationTest {
     }
 
     private String getWfsSettings() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/rest/services/wfs/settings.json", String.class);
-        assertThat(response.getStatusCode()).isEqualTo(OK);
-        return response.getBody();
+        EntityExchangeResult<String> response = restClient
+                .get()
+                .uri("/rest/services/wfs/settings.json")
+                .exchange()
+                .returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(OK);
+        return response.getResponseBody();
     }
 
     private void putWfsSettings(String settings) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(APPLICATION_JSON);
-        ResponseEntity<String> response = restTemplate.exchange(
-                "/rest/services/wfs/settings", PUT, new HttpEntity<>(settings, headers), String.class);
-        assertThat(response.getStatusCode()).isEqualTo(OK);
+        EntityExchangeResult<String> response = restClient
+                .put()
+                .uri("/rest/services/wfs/settings")
+                .contentType(APPLICATION_JSON)
+                .body(settings)
+                .exchange()
+                .returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(OK);
     }
 
     protected void testPathExtensionContentType(String uri, MediaType expected) {
-        ResponseEntity<String> response = restTemplate.getForEntity(uri, String.class);
-        assertThat(response.getStatusCode()).isEqualTo(OK);
-        assertThat(response.getHeaders().getContentType()).isEqualTo(expected);
+        EntityExchangeResult<String> response =
+                restClient.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(response.getStatus()).isEqualTo(OK);
+        assertThat(response.getResponseHeaders().getContentType()).isEqualTo(expected);
     }
 
     /**
@@ -703,9 +732,8 @@ abstract class RestConfigApplicationTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.valueOf(SLDHandler.MIMETYPE_10));
         final String sldXml = newSLDXML(name);
-        HttpEntity<String> requestEntity = new HttpEntity<>(sldXml, headers);
 
-        testPutStyle(name, uri, requestEntity);
+        testPutStyle(name, uri, sldXml, headers);
     }
 
     @Test
@@ -713,12 +741,11 @@ abstract class RestConfigApplicationTest {
         final String name = "StyleWithExtension";
         final String uri = "/rest/styles/%s.sld".formatted(name);
         final String sldXml = newSLDXML(name);
-        HttpEntity<String> requestEntity = new HttpEntity<>(sldXml);
 
-        testPutStyle(name, uri, requestEntity);
+        testPutStyle(name, uri, sldXml, new HttpHeaders());
     }
 
-    private void testPutStyle(final String name, final String uri, HttpEntity<String> requestEntity)
+    private void testPutStyle(final String name, final String uri, String sldXml, HttpHeaders headers)
             throws IOException {
         StyleInfo styleInfo = catalog.getFactory().createStyle();
         styleInfo.setName(name);
@@ -727,11 +754,17 @@ abstract class RestConfigApplicationTest {
         styleInfo.setFilename(name + ".sld");
         catalog.add(styleInfo);
 
-        restTemplate = restTemplate.withBasicAuth("admin", "geoserver");
+        authenticateAsAdmin();
 
-        ResponseEntity<String> response = restTemplate.exchange(uri, PUT, requestEntity, String.class);
+        EntityExchangeResult<String> response = restClient
+                .put()
+                .uri(uri)
+                .headers(requestHeaders -> requestHeaders.addAll(headers))
+                .body(sldXml)
+                .exchange()
+                .returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(OK);
+        assertThat(response.getStatus()).isEqualTo(OK);
 
         styleInfo = catalog.getStyleByName(name);
         assertThat(styleInfo).isNotNull();

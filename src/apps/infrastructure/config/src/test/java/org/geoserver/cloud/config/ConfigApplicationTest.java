@@ -14,23 +14,23 @@ import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 @Slf4j
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles({"native", "test"})
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class ConfigApplicationTest {
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     private String baseUri;
 
@@ -41,17 +41,19 @@ class ConfigApplicationTest {
 
     @Test
     void testNoProfile() throws Exception {
-        assertThat(
-                this.restTemplate.getForEntity(baseUri, String.class).getStatusCode(), equalTo(HttpStatus.NOT_FOUND));
+        EntityExchangeResult<String> response =
+                this.restClient.get().uri(baseUri).exchange().returnResult(String.class);
+        assertThat(response.getStatus(), equalTo(HttpStatus.NOT_FOUND));
     }
 
     @Test
     void testDefaultProfile() throws Exception {
         String uri = baseUri + "/default";
 
-        ResponseEntity<String> response = this.restTemplate.getForEntity(uri, String.class);
-        assertThat(response.getStatusCode(), equalTo(HttpStatus.OK));
-        String config = response.getBody();
+        EntityExchangeResult<String> response =
+                this.restClient.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(response.getStatus(), equalTo(HttpStatus.OK));
+        String config = response.getResponseBody();
         log.info(config);
 
         String expected =
@@ -80,9 +82,10 @@ class ConfigApplicationTest {
     @Test
     void testProfile() throws Exception {
         String uri = baseUri + "/profile1";
-        ResponseEntity<String> response = this.restTemplate.getForEntity(uri, String.class);
-        assertThat(response.getStatusCode(), equalTo(HttpStatus.OK));
-        String config = response.getBody();
+        EntityExchangeResult<String> response =
+                this.restClient.get().uri(uri).exchange().returnResult(String.class);
+        assertThat(response.getStatus(), equalTo(HttpStatus.OK));
+        String config = response.getResponseBody();
         log.info(config);
         String expected =
                 """

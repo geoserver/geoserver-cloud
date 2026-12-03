@@ -7,17 +7,21 @@ package org.geoserver.cloud.gateway.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -37,7 +41,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  */
 @SpringBootTest(classes = GatewayMvcApplication.class, webEnvironment = WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
 @Testcontainers(disabledWithoutDocker = true)
 class GatewayMvcRootBasePathIT {
 
@@ -66,24 +69,43 @@ class GatewayMvcRootBasePathIT {
         registry.add(r1 + ".filters[1]", () -> "SecureHeaders");
     }
 
-    @Autowired
-    TestRestTemplate testRestTemplate;
+    @LocalServerPort
+    int port;
+
+    RestTestClient restClient;
+
+    @BeforeEach
+    void setUp() {
+        restClient = clientNotFollowingRedirects();
+    }
+
+    /** Reads the redirects sent by the gateway instead of following them. */
+    private RestTestClient clientNotFollowingRedirects() {
+        HttpClientSettings settings = HttpClientSettings.defaults().withRedirects(HttpRedirects.DONT_FOLLOW);
+        ClientHttpRequestFactory requestFactory =
+                ClientHttpRequestFactoryBuilder.detect().build(settings);
+        return RestTestClient.bindToServer(requestFactory)
+                .baseUrl("http://localhost:%d".formatted(port))
+                .build();
+    }
 
     @Test
     void rootBasePath_routesMatchAtRoot() {
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/echo/test?service=wfs", String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/echo/test?service=wfs").exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains("GET /echo/test?service=wfs");
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getResponseBody()).contains("GET /echo/test?service=wfs");
     }
 
     @Test
     void rootBasePath_redirectsRootToLocalWebPath() {
         // the raw base path "/" would expand the redirect target to the scheme-relative "//web/",
         // which browsers resolve to http://web/; the normalized base path yields a host-relative Location
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/", String.class);
+        EntityExchangeResult<String> response =
+                restClient.get().uri("/").exchange().returnResult(String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FOUND);
-        assertThat(response.getHeaders().getLocation()).hasToString("/web/");
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.FOUND);
+        assertThat(response.getResponseHeaders().getLocation()).hasToString("/web/");
     }
 }

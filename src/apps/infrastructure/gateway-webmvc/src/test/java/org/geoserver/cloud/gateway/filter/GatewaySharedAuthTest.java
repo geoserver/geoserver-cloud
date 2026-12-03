@@ -17,6 +17,7 @@ import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.net.URI;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.NonNull;
@@ -28,20 +29,22 @@ import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.http.HttpEntity;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.ExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /**
  * WireMock integration test for the {@link org.geoserver.cloud.gateway.filter.GatewaySharedAuth SharedAuth} gateway
@@ -57,7 +60,6 @@ import org.springframework.test.context.DynamicPropertySource;
             "logging.level.org.geoserver.cloud.security.gateway.sharedauth=trace"
         })
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
 @WireMockTest
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class GatewaySharedAuthTest {
@@ -172,8 +174,10 @@ class GatewaySharedAuthTest {
         registry.add("spring.cloud.gateway.server.webmvc.routes[0].filters[0]", () -> "SharedAuth");
     }
 
-    @Autowired
-    TestRestTemplate testRestTemplate;
+    @LocalServerPort
+    int port;
+
+    private RestTestClient restClient;
 
     private URI login;
     private URI logout;
@@ -181,13 +185,7 @@ class GatewaySharedAuthTest {
 
     @BeforeEach
     void setUp(WireMockRuntimeInfo runtimeInfo) {
-        // Configure TestRestTemplate to not follow redirects
-        testRestTemplate
-                .getRestTemplate()
-                .setRequestFactory(new org.springframework.http.client.HttpComponentsClientHttpRequestFactory(
-                        org.apache.hc.client5.http.impl.classic.HttpClients.custom()
-                                .disableRedirectHandling()
-                                .build()));
+        restClient = clientNotFollowingRedirects();
 
         StubMapping weblogin = buildFrom(WEB_LOGIN_SPEC);
         StubMapping weblogout = buildFrom(WEB_LOGOUT_SPEC);
@@ -204,6 +202,16 @@ class GatewaySharedAuthTest {
         getcapabilities = gatewayUriOf(wmscaps);
     }
 
+    /** Reads the redirects sent by the gateway instead of following them. */
+    private RestTestClient clientNotFollowingRedirects() {
+        HttpClientSettings settings = HttpClientSettings.defaults().withRedirects(HttpRedirects.DONT_FOLLOW);
+        ClientHttpRequestFactory requestFactory =
+                ClientHttpRequestFactoryBuilder.detect().build(settings);
+        return RestTestClient.bindToServer(requestFactory)
+                .baseUrl("http://localhost:%d".formatted(port))
+                .build();
+    }
+
     /**
      * Verify that a regular stateless request (no existing session, backend returns no {@code x-gsc-*} response
      * headers) does NOT create an HTTP session. The filter must not eagerly create sessions since most services are
@@ -213,10 +221,10 @@ class GatewaySharedAuthTest {
     @Order(1)
     @DisplayName("no session created for stateless requests")
     void noSessionCreatedForStatelessRequests() {
-        ResponseEntity<String> response = getCapabilities();
-        assertThat(response.getBody()).startsWith("<WMS_Capabilities");
+        EntityExchangeResult<String> response = getCapabilities();
+        assertThat(response.getResponseBody()).startsWith("<WMS_Capabilities");
 
-        assertThat(getJSessionIdCookie(response.getHeaders()))
+        assertThat(getJSessionIdCookie(response.getResponseHeaders()))
                 .as("No JSESSIONID cookie should be set for a stateless request")
                 .isNull();
     }
@@ -230,9 +238,9 @@ class GatewaySharedAuthTest {
     @Order(2)
     @DisplayName("pre-filter avoids impersonation attempts")
     void preFilterRemovesIncomingSharedAuthHeaders(WireMockRuntimeInfo runtimeInfo) {
-        ResponseEntity<String> response =
+        EntityExchangeResult<String> response =
                 getCapabilities("x-gsc-username", "user", "x-gsc-roles", "ROLE_1", "x-gsc-roles", "ROLE_2");
-        assertThat(response.getBody()).startsWith("<WMS_Capabilities");
+        assertThat(response.getResponseBody()).startsWith("<WMS_Capabilities");
 
         LoggedRequest request =
                 runtimeInfo.getWireMock().getServeEvents().getFirst().getRequest();
@@ -246,7 +254,7 @@ class GatewaySharedAuthTest {
                 .as("SharedAuth filter did not remove the x-gsc-roles incoming header")
                 .doesNotContain("x-gsc-roles");
 
-        assertThat(getJSessionIdCookie(response.getHeaders()))
+        assertThat(getJSessionIdCookie(response.getResponseHeaders()))
                 .as("No JSESSIONID cookie should be set when backend returns no auth headers")
                 .isNull();
     }
@@ -259,9 +267,9 @@ class GatewaySharedAuthTest {
     @Order(3)
     @DisplayName("session created when backend returns auth headers")
     void sessionCreatedOnLogin() {
-        ResponseEntity<Void> response = login();
+        ExchangeResult response = login();
 
-        assertThat(getJSessionIdCookie(response.getHeaders()))
+        assertThat(getJSessionIdCookie(response.getResponseHeaders()))
                 .as("JSESSIONID cookie should be set when backend returns x-gsc-username")
                 .isNotNull();
     }
@@ -276,13 +284,13 @@ class GatewaySharedAuthTest {
     @DisplayName("pre-filter appends user and roles headers from session")
     void preFilterAppendsRequestHeadersFromSession(WireMockRuntimeInfo runtimeInfo) {
         // preflight, make sure the webui responded with the headers and they're in the session
-        ResponseEntity<Void> loginResponse = login();
-        final String gatewaySessionId = getGatewaySessionId(loginResponse.getHeaders());
+        ExchangeResult loginResponse = login();
+        final String gatewaySessionId = getGatewaySessionId(loginResponse.getResponseHeaders());
 
         // query the wms service with the gateway session id
         runtimeInfo.getWireMock().getServeEvents().clear();
-        ResponseEntity<String> getcaps = getCapabilities("Cookie", "JSESSIONID=%s".formatted(gatewaySessionId));
-        assertThat(getcaps.getBody()).startsWith("<WMS_Capabilities");
+        EntityExchangeResult<String> getcaps = getCapabilities("Cookie", "JSESSIONID=%s".formatted(gatewaySessionId));
+        assertThat(getcaps.getResponseBody()).startsWith("<WMS_Capabilities");
 
         // verify the wms service got the request headers
         LoggedRequest wmsRequest =
@@ -311,14 +319,14 @@ class GatewaySharedAuthTest {
     @Order(5)
     @DisplayName("post-filter saves user and roles in session")
     void postFilterSavesUserAndRolesInSession(WireMockRuntimeInfo runtimeInfo) {
-        ResponseEntity<Void> loginResponse = login();
-        final String gatewaySessionId = getGatewaySessionId(loginResponse.getHeaders());
+        ExchangeResult loginResponse = login();
+        final String gatewaySessionId = getGatewaySessionId(loginResponse.getResponseHeaders());
 
         // Make another request with the session to verify the session has the user info
         // The pre-filter will add headers from session if they exist
         runtimeInfo.getWireMock().getServeEvents().clear();
-        ResponseEntity<String> getcaps = getCapabilities("Cookie", "JSESSIONID=%s".formatted(gatewaySessionId));
-        assertThat(getcaps.getBody()).startsWith("<WMS_Capabilities");
+        EntityExchangeResult<String> getcaps = getCapabilities("Cookie", "JSESSIONID=%s".formatted(gatewaySessionId));
+        assertThat(getcaps.getResponseBody()).startsWith("<WMS_Capabilities");
 
         // If the post-filter correctly saved the auth info in the session, the pre-filter
         // should have added it to the proxied request
@@ -333,16 +341,16 @@ class GatewaySharedAuthTest {
     @DisplayName("post-filter clears user and roles from session on empty username response header")
     void postFilterRemovesUserAndRolesFromSessionOnEmptyUserResponseHeader(WireMockRuntimeInfo runtimeInfo) {
         // preflight, have a session and the user and roles stored
-        ResponseEntity<Void> loginResponse = login();
-        final String gatewaySessionId = getGatewaySessionId(loginResponse.getHeaders());
+        ExchangeResult loginResponse = login();
+        final String gatewaySessionId = getGatewaySessionId(loginResponse.getResponseHeaders());
 
         // make a request that returns an empty string on the x-gsc-username response header
         logout(gatewaySessionId);
 
         // Now make a request to the wms service with the same session
         runtimeInfo.getWireMock().getServeEvents().clear();
-        ResponseEntity<String> getcaps = getCapabilities("Cookie", "JSESSIONID=%s".formatted(gatewaySessionId));
-        assertThat(getcaps.getBody()).startsWith("<WMS_Capabilities");
+        EntityExchangeResult<String> getcaps = getCapabilities("Cookie", "JSESSIONID=%s".formatted(gatewaySessionId));
+        assertThat(getcaps.getResponseBody()).startsWith("<WMS_Capabilities");
 
         // The pre-filter should NOT have added headers since they were cleared from the session
         LoggedRequest wmsRequest =
@@ -364,8 +372,8 @@ class GatewaySharedAuthTest {
     @Order(7)
     @DisplayName("post-filter removes user and roles headers from the final response")
     void postFilterRemovesOutgoingSharedAuthHeaders() {
-        ResponseEntity<Void> response = login();
-        HttpHeaders responseHeaders = response.getHeaders();
+        ExchangeResult response = login();
+        HttpHeaders responseHeaders = response.getResponseHeaders();
 
         assertThat(responseHeaders.get("x-gsc-username"))
                 .as("SharedAuth filter should have removed the x-gsc-username response header")
@@ -404,52 +412,58 @@ class GatewaySharedAuthTest {
         return URI.create(mapping.getRequest().getUrl());
     }
 
-    ResponseEntity<Void> login() {
-        HttpEntity<?> entity = withHeaders(
+    ExchangeResult login() {
+        Consumer<HttpHeaders> headers = withHeaders(
                 "Accept", "text/html,application/xhtml+xml",
                 "Content-Type", "application/x-www-form-urlencoded");
-        ResponseEntity<Void> response = testRestTemplate.postForEntity(login, entity, Void.class);
+        ExchangeResult response =
+                restClient.post().uri(login).headers(headers).exchange().returnResult();
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FOUND);
-        HttpHeaders headers = response.getHeaders();
-        assertThat(headers.get("Location")).containsOnly("http://0.0.0.0:9090/geoserver/cloud/web");
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.FOUND);
+        HttpHeaders responseHeaders = response.getResponseHeaders();
+        assertThat(responseHeaders.get("Location")).containsOnly("http://0.0.0.0:9090/geoserver/cloud/web");
 
         return response;
     }
 
-    ResponseEntity<Void> logout(@NonNull String gatewaySessionId) {
-        HttpEntity<?> entity = withHeaders(
+    ExchangeResult logout(@NonNull String gatewaySessionId) {
+        Consumer<HttpHeaders> headers = withHeaders(
                 "Accept", "text/html,application/xhtml+xml",
                 "Content-Type", "application/x-www-form-urlencoded",
                 "Cookie", "JSESSIONID=%s".formatted(gatewaySessionId));
-        ResponseEntity<Void> response = testRestTemplate.postForEntity(logout, entity, Void.class);
+        ExchangeResult response =
+                restClient.post().uri(logout).headers(headers).exchange().returnResult();
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FOUND);
-        HttpHeaders headers = response.getHeaders();
-        assertThat(headers.get("Location")).containsOnly("http://0.0.0.0:9090/geoserver/cloud/web");
-
-        return response;
-    }
-
-    ResponseEntity<String> getCapabilities(String... requestHeadersKvp) {
-        HttpEntity<?> entity = withHeaders(requestHeadersKvp);
-        ResponseEntity<String> response =
-                testRestTemplate.exchange(getcapabilities, HttpMethod.GET, entity, String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        HttpHeaders headers = response.getHeaders();
-        assertThat(headers.getContentType()).isEqualTo(MediaType.TEXT_XML);
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.FOUND);
+        HttpHeaders responseHeaders = response.getResponseHeaders();
+        assertThat(responseHeaders.get("Location")).containsOnly("http://0.0.0.0:9090/geoserver/cloud/web");
 
         return response;
     }
 
-    private HttpEntity<?> withHeaders(String... headersKvp) {
+    EntityExchangeResult<String> getCapabilities(String... requestHeadersKvp) {
+        Consumer<HttpHeaders> headers = withHeaders(requestHeadersKvp);
+        EntityExchangeResult<String> response = restClient
+                .get()
+                .uri(getcapabilities)
+                .headers(headers)
+                .exchange()
+                .returnResult(String.class);
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        HttpHeaders responseHeaders = response.getResponseHeaders();
+        assertThat(responseHeaders.getContentType()).isEqualTo(MediaType.TEXT_XML);
+
+        return response;
+    }
+
+    private Consumer<HttpHeaders> withHeaders(String... headersKvp) {
         assertThat(headersKvp.length % 2).as("headers kvp shall come in pairs").isZero();
-        HttpHeaders headers = new HttpHeaders();
+        HttpHeaders requestHeaders = new HttpHeaders();
         Iterator<String> it = Stream.of(headersKvp).iterator();
         while (it.hasNext()) {
-            headers.add(it.next(), it.next());
+            requestHeaders.add(it.next(), it.next());
         }
-        return new HttpEntity<>(headers);
+        return headers -> headers.addAll(requestHeaders);
     }
 }
