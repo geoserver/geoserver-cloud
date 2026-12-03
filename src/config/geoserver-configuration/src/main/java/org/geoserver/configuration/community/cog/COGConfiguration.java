@@ -20,12 +20,6 @@ import org.springframework.context.annotation.Import;
 @Configuration(proxyBeanMethods = false)
 @TranspileXmlConfig(
         locations = "jar:gs-cog-.*!/applicationContext.xml",
-        excludes = {
-            "COGGeoTIFFExclusionFilter",
-            "CogGeotiffStorePanel",
-            "CogSettingsPanel",
-            // package-private class, excluded until geoserver/geoserver#10133 is in the GeoServer build
-            "cogEncryptedFieldsProvider"
-        })
+        excludes = {"COGGeoTIFFExclusionFilter", "CogGeotiffStorePanel", "CogSettingsPanel"})
 @Import(COGConfiguration_Generated.class)
 public class COGConfiguration {}

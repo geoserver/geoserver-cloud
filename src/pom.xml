@@ -31,9 +31,9 @@
     <spring-integration.version>7.2.0</spring-integration.version>
 
     <gs.version>3.0.3-CLOUD-SNAPSHOT</gs.version>
-    <gt.version>35-SNAPSHOT</gt.version>
+    <gt.version>35.3-SNAPSHOT</gt.version>
     <wicket.version>10.12.0</wicket.version>
-    <acl.version>3.1-SNAPSHOT</acl.version>
+    <acl.version>3.1.0-RC1</acl.version>
     <cloud-dependencies-bom.version>1.1.1</cloud-dependencies-bom.version>
     <tileverse-geoserver.version>3.0-SNAPSHOT</tileverse-geoserver.version>
     <tileverse.version>2.2-SNAPSHOT</tileverse.version>
