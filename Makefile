@@ -178,7 +178,7 @@ endif
 
 .PHONY: pull-images
 pull-images: ## Pull the published images for the current version
-	TAG=$$(./mvnw help:evaluate -Dexpression=project.version -q -DforceStdout) \
+	TAG=$(TAG) \
 	docker compose \
      -f docker-build/geoserver-multiplatform.yml \
      -f docker-build/infrastructure-multiplatform.yml \
@@ -187,7 +187,7 @@ pull-images: ## Pull the published images for the current version
 .PHONY: sign-image
 sign-image: ## Sign the release images with cosign
 	@bash -c '\
-	TAG=$$(./mvnw help:evaluate -Dexpression=project.version -q -DforceStdout); \
+	TAG=$(TAG); \
 	images=$$(TAG=$$TAG docker compose -f docker-build/geoserver-multiplatform.yml -f docker-build/infrastructure-multiplatform.yml config --images); \
 	for image in $$images; do \
 	  echo "Signing $$image"; \
@@ -203,7 +203,7 @@ sign-image: ## Sign the release images with cosign
 .PHONY: verify-image
 verify-image: ## Verify the release image signatures with cosign
 	@bash -c '\
-	TAG=$$(./mvnw help:evaluate -Dexpression=project.version -q -DforceStdout); \
+	TAG=$(TAG); \
 	images=$$(TAG=$$TAG docker compose -f docker-build/geoserver-multiplatform.yml -f docker-build/infrastructure-multiplatform.yml config --images); \
 	for image in $$images; do \
 	  echo "Verifying $$image"; \
