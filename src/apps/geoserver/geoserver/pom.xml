@@ -194,6 +194,10 @@
       <artifactId>gs-web-sec-ldap</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.geoserver.extension</groupId>
+      <artifactId>gs-sec-oidc-web</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.geoserver.web</groupId>
       <artifactId>gs-web-wms</artifactId>
     </dependency>
@@ -229,6 +233,12 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <groupId>com.github.dasniko</groupId>
+      <artifactId>testcontainers-keycloak</artifactId>
+      <version>3.8.0</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.geoserver</groupId>
       <artifactId>gs-main</artifactId>
       <version>${gs.version}</version>
@@ -245,6 +255,16 @@
     </dependency>
   </dependencies>
   <build>
+    <testResources>
+      <testResource>
+        <directory>src/test/resources</directory>
+      </testResource>
+      <testResource>
+        <!-- the Keycloak realm of the development composition, imported by the OIDC integration tests -->
+        <targetPath>keycloak</targetPath>
+        <directory>${maven.multiModuleProjectDirectory}/compose/keycloak</directory>
+      </testResource>
+    </testResources>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>
