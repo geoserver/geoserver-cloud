@@ -78,3 +78,38 @@ services:
         limits:
           cpus: '2.0'
           memory: 512M
+
+  # Sample OpenID Connect provider for the OIDC extension. The realm of ./keycloak is imported when the
+  # container is created.
+  # README.md, section "OpenID Connect with Keycloak", lists its users and the steps to create the GeoServer filter.
+  # Administration console: http://localhost:8180 (admin/admin)
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # The browser reaches Keycloak at the published port, and the containers at keycloak:8080.
+      # The issuer and the endpoints for the browser have the fixed URL. Keycloak lists the token, user
+      # info and keys endpoints at the address of each request.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - ${KEYCLOAK_PORT}:8080
+    healthcheck:
+      # the image has no curl: bash asks the management port whether Keycloak is ready
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'HTTP/1.1 200' <&3"]
+      start_period: 20s
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      mode: replicated
+      replicas: 1
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
