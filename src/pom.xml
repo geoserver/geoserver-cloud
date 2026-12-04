@@ -35,8 +35,8 @@
     <wicket.version>10.12.0</wicket.version>
     <acl.version>3.1.0-RC1</acl.version>
     <cloud-dependencies-bom.version>1.1.1</cloud-dependencies-bom.version>
-    <tileverse-geoserver.version>3.0-SNAPSHOT</tileverse-geoserver.version>
-    <tileverse.version>2.2-SNAPSHOT</tileverse.version>
+    <tileverse-geoserver.version>3.0.3-RC1</tileverse-geoserver.version>
+    <tileverse.version>2.2.0-M1</tileverse.version>
     <jackson.version>3.3.0</jackson.version>
     <jackson2.version>2.23.0</jackson2.version>
 
@@ -691,6 +691,11 @@
       <dependency>
         <groupId>io.tileverse.geoserver</groupId>
         <artifactId>tileverse-geoserver-parquetry</artifactId>
+        <version>${tileverse-geoserver.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.tileverse.geoserver</groupId>
+        <artifactId>tileverse-geoserver-cog</artifactId>
         <version>${tileverse-geoserver.version}</version>
       </dependency>
       <!-- GeoServer Cloud Extensions -->

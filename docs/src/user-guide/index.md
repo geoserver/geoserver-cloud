@@ -18,6 +18,10 @@ Available guides:
 - [ImageMosaics through the REST API](imagemosaic-rest-api.md): publish an
   ImageMosaic of Cloud Optimized GeoTIFFs stored on object storage, using the
   same REST API calls that work against vanilla GeoServer.
+- [Cloud Optimized GeoTIFFs through the REST API](cog-rest-api.md): publish
+  Cloud Optimized GeoTIFFs from a public HTTPS server or from object storage
+  with the "COG" coverage store, one file per store or the files of a
+  directory or glob, creating the stores and layers through the REST API.
 - [GeoParquet through the REST API](geoparquet-rest-api.md): publish
   GeoParquet files from a local volume or object storage as vector layers,
   creating the datastores and layers through the REST API.

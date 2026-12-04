@@ -11,5 +11,6 @@
   <description>Tileverse GeoServer plugin family extensions</description>
   <modules>
     <module>parquetry</module>
+    <module>cog</module>
   </modules>
 </project>
