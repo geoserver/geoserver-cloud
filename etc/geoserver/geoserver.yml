@@ -133,6 +133,10 @@ geoserver:
         enabled: true
     tileverse:
       # Tileverse GeoServer plugin family (https://github.com/tileverse-io/tileverse-geoserver)
+      cog:
+        # COG plugin: the "COG" coverage store, Cloud Optimized GeoTIFFs read over tileverse-storage
+        # (local files, HTTP, S3, Azure, GCS). Also keys the "[COG]" raster-formats filtering entry.
+        enabled: true
       parquetry:
         # Parquetry plugin: the "Parquet" datastore and the geoparquet and arrow-ipc WFS
         # GetFeature output formats. enabled is the umbrella switch: when false every feature
@@ -243,6 +247,7 @@ geotools:
       raster-formats:
         # Common raster formats - all enabled by default (alphabetically sorted)
         "[ArcGrid]": true
+        "[COG]": ${geoserver.extension.tileverse.cog.enabled:true}
         "[GeoPackage (mosaic)]": true
         "[GeoTIFF]": true
         "[ImageMosaic]": true
