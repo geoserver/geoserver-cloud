@@ -1,0 +1,2 @@
+org.geoserver.cloud.autoconfigure.extensions.tileverse.cog.CogAutoConfiguration
+org.geoserver.cloud.autoconfigure.extensions.tileverse.cog.CogWebComponentsAutoConfiguration
