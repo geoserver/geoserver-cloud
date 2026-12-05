@@ -27,19 +27,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
@@ -58,7 +56,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"geoserver.services=wms"})
 @ActiveProfiles("datadir")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @Testcontainers(disabledWithoutDocker = true)
 class OidcBearerTokenIT {
 
@@ -81,7 +79,7 @@ class OidcBearerTokenIT {
     private int port;
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restClient;
 
     @Autowired
     private GeoServerSecurityManager securityManager;
@@ -102,24 +100,24 @@ class OidcBearerTokenIT {
 
     @Test
     void requestWithoutTokenIsChallenged() {
-        ResponseEntity<String> response = getCapabilities(new HttpHeaders());
+        EntityExchangeResult<String> response = getCapabilities(new HttpHeaders());
 
-        assertThat(response.getStatusCode()).isEqualTo(UNAUTHORIZED);
+        assertThat(response.getStatus()).isEqualTo(UNAUTHORIZED);
     }
 
     @Test
     void readerTokenGetsCapabilities() {
-        ResponseEntity<String> response = getCapabilities(bearer(accessToken("alice")));
+        EntityExchangeResult<String> response = getCapabilities(bearer(accessToken("alice")));
 
-        assertThat(response.getStatusCode()).isEqualTo(OK);
-        assertThat(response.getBody()).contains("WMS_Capabilities");
+        assertThat(response.getStatus()).isEqualTo(OK);
+        assertThat(response.getResponseBody()).contains("WMS_Capabilities");
     }
 
     @Test
     void tokenWithoutRoleIsForbidden() {
-        ResponseEntity<String> response = getCapabilities(bearer(accessToken("bob")));
+        EntityExchangeResult<String> response = getCapabilities(bearer(accessToken("bob")));
 
-        assertThat(response.getStatusCode()).isEqualTo(FORBIDDEN);
+        assertThat(response.getStatus()).isEqualTo(FORBIDDEN);
     }
 
     @Test
@@ -127,9 +125,9 @@ class OidcBearerTokenIT {
         String token = accessToken("alice");
         String forged = token.substring(0, token.lastIndexOf('.') + 1) + "forged-signature";
 
-        ResponseEntity<String> response = getCapabilities(bearer(forged));
+        EntityExchangeResult<String> response = getCapabilities(bearer(forged));
 
-        assertThat(response.getStatusCode()).isEqualTo(UNAUTHORIZED);
+        assertThat(response.getStatus()).isEqualTo(UNAUTHORIZED);
     }
 
     private void saveOidcFilter() throws Exception {
@@ -146,9 +144,13 @@ class OidcBearerTokenIT {
         serviceAccessRules.storeRules();
     }
 
-    private ResponseEntity<String> getCapabilities(HttpHeaders headers) {
-        HttpEntity<Void> request = new HttpEntity<>(headers);
-        return restTemplate.exchange(GET_CAPABILITIES, HttpMethod.GET, request, String.class);
+    private EntityExchangeResult<String> getCapabilities(HttpHeaders headers) {
+        return restClient
+                .get()
+                .uri(GET_CAPABILITIES)
+                .headers(requestHeaders -> requestHeaders.addAll(headers))
+                .exchange()
+                .returnResult(String.class);
     }
 
     private HttpHeaders bearer(String token) {

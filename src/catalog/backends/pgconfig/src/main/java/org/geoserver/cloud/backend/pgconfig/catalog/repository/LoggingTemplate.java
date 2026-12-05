@@ -6,7 +6,6 @@
 package org.geoserver.cloud.backend.pgconfig.catalog.repository;
 
 import java.time.Duration;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -27,7 +26,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ParameterizedPreparedStatementSetter;
 import org.springframework.jdbc.core.PreparedStatementSetter;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -312,14 +310,5 @@ public class LoggingTemplate {
 
     public int[] batchUpdate(String sql, List<Object[]> batchArgs, final int[] argTypes) throws DataAccessException {
         return run(sql, () -> jdbcTemplate.batchUpdate(sql, batchArgs, argTypes));
-    }
-
-    public <T> int[][] batchUpdate(
-            String sql,
-            final Collection<T> batchArgs,
-            final int batchSize,
-            final ParameterizedPreparedStatementSetter<T> pss)
-            throws DataAccessException {
-        return run(sql, () -> jdbcTemplate.batchUpdate(sql, batchArgs, batchSize, pss));
     }
 }
