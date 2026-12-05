@@ -215,11 +215,7 @@ class StripingFileLockProvider implements LockProvider, Closeable {
         final File file = this.locksFile;
         Objects.requireNonNull(file, "Locks file not provided");
         if (!file.exists()) {
-            File parent = file.getParentFile();
-            parent.mkdirs();
-            if (!parent.isDirectory()) {
-                throw new IllegalStateException("Locks directory does not exist or is not a directory: " + parent);
-            }
+            createParentDirectory(file);
             try {
                 boolean created = file.createNewFile();
                 if (created) {
@@ -235,6 +231,17 @@ class StripingFileLockProvider implements LockProvider, Closeable {
             throw new IllegalStateException("Locks file is not a file or cannot be created: " + file);
         }
         return file;
+    }
+
+    private static void createParentDirectory(File file) {
+        File parent = file.getAbsoluteFile().getParentFile();
+        if (parent == null) {
+            throw new IllegalStateException("Locks file has no parent directory: " + file);
+        }
+        parent.mkdirs();
+        if (!parent.isDirectory()) {
+            throw new IllegalStateException("Locks directory does not exist or is not a directory: " + parent);
+        }
     }
 
     @Override
