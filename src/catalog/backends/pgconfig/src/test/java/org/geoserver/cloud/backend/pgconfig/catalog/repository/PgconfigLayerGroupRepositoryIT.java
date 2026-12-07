@@ -36,6 +36,7 @@ import org.geoserver.cloud.backend.pgconfig.cache.CacheKey;
 import org.geoserver.cloud.backend.pgconfig.cache.CacheKey.Kind;
 import org.geoserver.cloud.backend.pgconfig.cache.EntityCache;
 import org.geoserver.cloud.backend.pgconfig.cache.EntityCacheWeight;
+import org.geoserver.cloud.backend.pgconfig.cache.Lookup;
 import org.geoserver.cloud.backend.pgconfig.cache.NoopCodec;
 import org.geoserver.cloud.backend.pgconfig.cache.PutBudget;
 import org.geoserver.cloud.backend.pgconfig.catalog.PgconfigCatalogFacade;
@@ -76,6 +77,7 @@ class PgconfigLayerGroupRepositoryIT {
     private DecomposingTemplate template;
     private PgconfigLayerGroupRepository repository;
     private String parentId;
+    private String layerId;
 
     @BeforeEach
     void setUp() {
@@ -95,6 +97,7 @@ class PgconfigLayerGroupRepositoryIT {
         LayerGroupInfo nested = addGroup("nested", List.of(addLayer("hidden")));
         LayerGroupInfo parent = addGroup("parent", List.of(l1, l2, nested), "g1", "g2");
         parentId = parent.getId();
+        layerId = l1.getId();
     }
 
     // the aggregate is one level deep: the member of the nested group stays out of the row
@@ -113,6 +116,22 @@ class PgconfigLayerGroupRepositoryIT {
         repository.findById(parentId);
 
         assertThat(entityNames(template.entries())).contains("STYLE g1", "STYLE g2");
+    }
+
+    // ResolvingProxy looks up a member hidden by an isolated workspace as a group
+    @Test
+    void layerIdIsNoGroup() {
+        assertThat(repository.findById(layerId)).isEmpty();
+    }
+
+    @Test
+    void layerIdIsNoGroupWithCache() {
+        CachedCatalog cached = cachedCatalog();
+
+        assertThat(cached.groups().findById(layerId)).isEmpty();
+        assertThat(cached.cache().lookup(CacheKey.entity(ConfigInfoType.LAYER, layerId)))
+                .isNotInstanceOf(Lookup.Miss.class);
+        assertThat(cached.catalog().getLayer(layerId)).isNotNull();
     }
 
     @Test
