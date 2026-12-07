@@ -505,7 +505,7 @@ public abstract class PgconfigCatalogInfoRepository<T extends CatalogInfo> imple
     @Override
     public <U extends T> Optional<U> findById(@NonNull String id, Class<U> clazz) {
         if (!cacheInUse()) {
-            return findMapped(selectForLookup("WHERE id = ?"), clazz, id);
+            return readById(id, clazz);
         }
         return findThroughCache(id, clazz);
     }
@@ -531,8 +531,15 @@ public abstract class PgconfigCatalogInfoRepository<T extends CatalogInfo> imple
         return Optional.of(info).filter(clazz::isInstance).map(clazz::cast);
     }
 
+    /**
+     * Reads an object by id. Selects its type too where other types share the query table, see {@link #filtersByType}.
+     */
     private <U extends T> Optional<U> readById(String id, Class<U> clazz) {
-        return readOne(selectForLookup("WHERE id = ?"), clazz, id);
+        if (!filtersByType(clazz)) {
+            return findOne(selectForLookup("WHERE id = ?"), clazz, id);
+        }
+        String predicate = "WHERE id = ? AND \"@type\" = ANY(?::infotype[])";
+        return findOne(selectForLookup(predicate), clazz, id, infoTypes(clazz));
     }
 
     /**
