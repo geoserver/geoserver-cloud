@@ -7,9 +7,13 @@ package org.geoserver.cloud.autoconfigure.servlet;
 
 import java.nio.file.Path;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+// Closes the application context before JUnit deletes the temporary data directory. An open context
+// keeps watching the security files and writes to the directory while JUnit deletes it.
+@DirtiesContext
 public class DataDirectoryTempSupport {
 
     @TempDir
