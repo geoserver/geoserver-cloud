@@ -20,5 +20,7 @@ logging:
     root: WARN
     org.geoserver.platform: ERROR
     org.geoserver.cloud: DEBUG
+    # logs each lock taken on the data directory, tens of thousands of lines per build
+    org.geoserver.cloud.catalog.backend.datadir.locking: INFO
     org.geoserver.cloud.config.factory: TRACE
     org.springframework.test: ERROR
