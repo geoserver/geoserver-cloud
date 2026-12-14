@@ -54,21 +54,19 @@ class PgconfigModificationProxyLeakTest {
         catalog = new PgconfigBackendBuilder(db.getDataSource()).createCatalog();
     }
 
+    // The attributes saved by the layer edit page point to their feature type, and the proxy copies them
     @Test
-    void featureTypeAttributeBackReferenceIsNotAProxy() {
+    void attributesHaveNoFeatureType() {
         Fixture fx = newFixture();
 
         FeatureTypeInfo ft = catalog.getResource(fx.resourceId, FeatureTypeInfo.class);
-        FeatureTypeInfo raw = ModificationProxy.unwrap(ft);
 
-        List<AttributeTypeInfo> attributes = raw.getAttributes();
+        List<AttributeTypeInfo> attributes = ft.getAttributes();
         assertThat(attributes).isNotEmpty();
         for (AttributeTypeInfo att : attributes) {
-            FeatureTypeInfo backRef = att.getFeatureType();
-            assertNotAModificationProxy("attribute '%s' featureType back-reference".formatted(att.getName()), backRef);
-            assertThat(backRef)
-                    .as("attribute back-reference points to the raw feature type")
-                    .isSameAs(raw);
+            assertThat(att.getFeatureType())
+                    .as("feature type of attribute '%s'".formatted(att.getName()))
+                    .isNull();
         }
     }
 
@@ -145,6 +143,7 @@ class PgconfigModificationProxyLeakTest {
         ft.setEnabled(true);
         ft.getAttributes().add(attribute(factory, "geom", Geometry.class));
         ft.getAttributes().add(attribute(factory, "name", String.class));
+        ft.getAttributes().forEach(att -> att.setFeatureType(ft));
         catalog.add(ft);
 
         StyleInfo style = factory.createStyle();
