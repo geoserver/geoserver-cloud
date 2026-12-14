@@ -175,7 +175,7 @@ scrape_configs:
       - names:
           - 'tasks.acl'
         type: 'A'
-        port: 8080
+        port: 8081
     relabel_configs:
       - source_labels: [__address__]
         target_label: instance

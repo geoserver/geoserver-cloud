@@ -72,7 +72,7 @@ scrape_configs:
   - job_name: 'acl'
     metrics_path: '/actuator/prometheus'
     static_configs:
-      - targets: ['acl:8080']
+      - targets: ['acl:8081']
         labels:
           service: 'acl'
           application: 'geoserver-acl'
