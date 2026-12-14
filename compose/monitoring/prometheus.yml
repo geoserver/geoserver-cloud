@@ -168,7 +168,7 @@ scrape_configs:
       - target_label: application
         replacement: 'geoserver-cloud-webui'
 
-  # ACL service (uses port 8080 for actuator)
+  # ACL service (actuator on its management port, 8081)
   - job_name: 'acl'
     metrics_path: '/actuator/prometheus'
     dns_sd_configs:
