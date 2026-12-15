@@ -469,23 +469,25 @@ public final class CatalogInfoRowMapper<T extends CatalogInfo> implements RowMap
             setStore(resource, rs);
             setNamespace(rs, resource);
         }
-        linkAttributes(resource);
+        if (resource instanceof FeatureTypeInfo ft) {
+            clearAttributeBackReferences(ft);
+        }
         return resource;
     }
 
     /**
-     * Points the attributes of a feature type decoded from JSON to the feature type. The JSON of an attribute holds the
-     * id of its feature type, and the id decodes to a proxy.
+     * Removes the feature type reference from the attributes of a feature type decoded from JSON. The JSON of an
+     * attribute holds the id of its feature type, and the id decodes to an unresolved proxy. A data directory leaves
+     * this reference empty too: XStream does not write it.
+     *
+     * <p>Catalog proxies copy the attributes by Java serialization each time they return them. The unresolved proxy
+     * cannot be serialized, and the copy fails. A reference to the feature type itself takes the whole feature type
+     * into each copy, and the equality checks of a WMS GetCapabilities make thousands of copies on a large catalog.
      */
-    static void linkAttributes(@Nullable CatalogInfo info) {
-        if (info instanceof FeatureTypeInfo ft && null != ft.getAttributes()) {
-            /*
-             * Raw back-reference, never a ModificationProxy: materialized graphs may be shared across threads by
-             * the caching facade, and a proxy in the graph gets its unsynchronized state maps Java-serialized by
-             * ModificationProxyCloner when attributes are deep-cloned, corrupting the stream under concurrency
-             */
+    private static void clearAttributeBackReferences(FeatureTypeInfo ft) {
+        if (null != ft.getAttributes()) {
             for (AttributeTypeInfo att : ft.getAttributes()) {
-                att.setFeatureType(ft);
+                att.setFeatureType(null);
             }
         }
     }
@@ -1027,12 +1029,14 @@ public final class CatalogInfoRowMapper<T extends CatalogInfo> implements RowMap
 
     /**
      * Decodes a catalog object from its own JSON, as held by the cache. Its references are proxies holding ids, and its
-     * attributes point to it, as for a mapped row.
+     * attributes have no reference to it, as for a mapped row.
      */
     static <V extends CatalogInfo> V decodeObject(byte[] json, Class<V> type) {
         CatalogInfoDecodes.increment();
         V info = objectMapper.readValue(json, type);
-        linkAttributes(info);
+        if (info instanceof FeatureTypeInfo ft) {
+            clearAttributeBackReferences(ft);
+        }
         return info;
     }
 
