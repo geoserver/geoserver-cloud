@@ -18,7 +18,7 @@ The commands on this page are written for `3.1.0`. For another release, read the
 | Branch | `main` | `main` | `release/3.1.x` | `release/3.1.x` |
 | Fork branch | `gscloud/3.1.0-M1`, new, at the integration head | `gscloud/3.1.0`, new | `gscloud/3.1.1`, new | `gscloud/3.1.0`, existing |
 | `gs.version` | `3.1.0-CLOUD-SNAPSHOT` | `3.1.0-CLOUD` | `3.1.1-CLOUD` | `3.1.0-CLOUD` |
-| `gt.version` | `36-SNAPSHOT` | `36.0` | `36.1` | `36.0` |
+| `gt.version` | `36.0-SNAPSHOT` | `36.0` | `36.1` | `36.0` |
 | GitHub release | pre-release | release | release | release |
 | After the tag | revert the release commit | `release/3.1.x` created, next snapshots on both branches | next snapshot, `3.1.2-SNAPSHOT` | revert the release commit |
 
@@ -102,6 +102,7 @@ Set the versions:
 
 - `pom.xml`: `<revision>3.1.0</revision>`
 - `src/pom.xml`: `<gs.version>3.1.0-CLOUD</gs.version>` and `<gt.version>36.0</gt.version>`, the versions declared by the submodule. A milestone keeps the snapshots.
+- `src/pom.xml`: `<tileverse-geoserver.version>3.1.0</tileverse-geoserver.version>`, the tileverse-geoserver release built against this GeoServer version. Release it first. A milestone keeps the snapshot.
 - `compose/.env`: `TAG=3.1.0`
 - On `release/2.28.x` only, `src/apps/infrastructure/gateway/pom.xml`: its own `<version>`
 
@@ -113,7 +114,7 @@ git add .gitmodules geoserver_submodule/geoserver pom.xml src/pom.xml compose/.e
 git commit -m "Set version to 3.1.0"
 ```
 
-Push the branch to your fork and open a pull request against the branch to release. The pull request runs the full CI: formatting, unit tests, the pgconfig matrix, the image builds and both acceptance compositions. It is the rehearsal of the release. Do not merge it from GitHub: the series branch is fast-forwarded to the tag later, and GitHub then closes the pull request as merged.
+Push the branch to your fork and open a pull request against the branch to release. The pull request runs the full CI: formatting, unit tests, the pgconfig matrix, the image builds and both acceptance compositions. It is the rehearsal of the release. Do not merge it yet: it is merged once it holds the commit reopening the branch, see [Reopen the branch](#reopen-the-branch).
 
 To build the images on your machine as well, run `make build-image`. It takes about an hour and leaves the `3.1.0` images in the local Docker. `make acceptance-tests-pgconfig` and `make acceptance-tests-datadir` run the acceptance tests on them, `make clean-acceptance-tests-pgconfig` and `make clean-acceptance-tests-datadir` tear the compositions down.
 
@@ -167,32 +168,30 @@ gh release create v3.1.0 --verify-tag --generate-notes --title "GeoServer Cloud 
 
 Add `--prerelease` for a milestone or release candidate. Add `--latest=false` when a newer series has a release already: a `3.0.x` release made after `3.1.0` leaves the Latest mark on `3.1.0`. When releases of two series interleave, add `--notes-start-tag v3.0.1`, the previous release of the same series. The generated list then covers only the changes since it. `--draft` keeps the release unpublished until the notes are edited.
 
-Then edit the notes on GitHub. They open with one paragraph naming the branch, the GeoServer, GeoTools and GeoWebCache versions, and what the release is about. A GeoServer release fixing a vulnerability gets a Security section with a link to the advisory. Then one section per area, listing the changes with their pull request numbers. The [published releases](https://github.com/geoserver/geoserver-cloud/releases) are the model.
+Then edit the notes on GitHub. They open with one paragraph naming the branch, the GeoServer, GeoTools and GeoWebCache versions, and what the release is about. A GeoServer release fixing a vulnerability gets a Security section with a link to the advisory. Then one section per area, listing the changes with their pull request numbers. When the release has settings to check before upgrading, the notes have an Upgrade notes section with one line per change and a link to the migration guide, see [Update the docs](#update-the-docs). The [published releases](https://github.com/geoserver/geoserver-cloud/releases) are the model.
 
 ## Reopen the branch
 
-Fast-forward the branch to release to the tag:
+After the tag, the branch to release goes back to a snapshot version. Make the commit for your kind of release on `r3.1.0`, as described below, and push it to the pull request. Once the pull request is green, merge it on GitHub with **Create a merge commit**:
 
-```bash
-git switch main
-git merge --ff-only r3.1.0
-```
+- The merge commit keeps the commits of `r3.1.0`, and the tag stays on the branch.
+- A squash or rebase merge creates new commits. The tag then points to a commit outside the branch.
+- The head of the pull request is at a snapshot version, and the build of the merged branch publishes snapshot images only, see [Why a series branch is pushed only at a snapshot](#why-a-series-branch-is-pushed-only-at-a-snapshot).
 
-!!! warning "Do not push yet"
-    A pushed head at the release version builds the release images a second time, see [Why a series branch is pushed only at a snapshot](#why-a-series-branch-is-pushed-only-at-a-snapshot). Make the commit for your kind of release first, then push.
+Give the merge commit a title such as `Release GeoServer Cloud 3.1.0 (#1234)`, and a body naming the tag and the versions. Delete `r3.1.0` afterwards.
 
-GitHub closes the pull request as merged when the branch is pushed. Delete `r3.1.0` afterwards. What follows depends on the kind of release.
+!!! warning "Do not merge at the release version"
+    A pull request merged with the release version at its head builds the release images a second time. Make the commit for your kind of release first.
 
 ### Milestone, release candidate or patch release: revert
 
-Revert the release commit on the branch:
+Revert the release commit on the release branch, then push it to the pull request:
 
 ```bash
 git revert --no-edit v3.1.0-M1
-git push upstream main
 ```
 
-The revert puts the snapshot version back and the submodule back on the integration branch, at the commit before `make deps-sync`. A GeoServer Cloud patch release, `3.1.0.1`, is reverted the same way on `release/3.1.x`.
+The revert puts the snapshot version back and the submodule back on the integration branch, at the commit before `make deps-sync`. A GeoServer Cloud patch release, `3.1.0.1`, is reverted the same way on `r3.1.0.1`.
 
 ### New GeoServer version: set the next snapshot
 
@@ -208,15 +207,16 @@ git commit -a -m "Set version to 3.1.1-CLOUD-SNAPSHOT"
 
 Merge it and the pending patches into a new `gscloud/3.1.x/integration`, and force-push both branches.
 
-Then, on `release/3.1.x` in the GeoServer Cloud checkout:
+Then, in the GeoServer Cloud checkout:
 
 - `.gitmodules`: the submodule branch back on `gscloud/3.1.x/integration`
 - `make deps-sync` and `make deps`
 - `pom.xml`: `<revision>3.1.1-SNAPSHOT</revision>`
-- `src/pom.xml`: `<gs.version>3.1.1-CLOUD-SNAPSHOT</gs.version>` and `<gt.version>36-SNAPSHOT</gt.version>`
+- `src/pom.xml`: `<gs.version>3.1.1-CLOUD-SNAPSHOT</gs.version>`, and `<gt.version>36.1-SNAPSHOT</gt.version>`, the GeoTools snapshot declared by the submodule
+- `src/pom.xml`: `<tileverse-geoserver.version>3.1.1-SNAPSHOT</tileverse-geoserver.version>`, the snapshot of the tileverse-geoserver branch for this GeoServer series
 - `compose/.env`: `TAG=3.1.1-SNAPSHOT`
 
-Commit them with the submodule pin as "Set version to 3.1.1-SNAPSHOT" and push the branch.
+Commit them with the submodule pin as "Set version to 3.1.1-SNAPSHOT", with the versions listed in the body, and push the commit to the pull request of the release branch. For a new series, this commit goes on `release/3.1.x` instead, see the next section.
 
 ### New series: create the series branch and move `main` on
 
@@ -226,9 +226,9 @@ Create the series branch at the tag:
 git branch release/3.1.x v3.1.0
 ```
 
-On `release/3.1.x`, set the next snapshot, `3.1.1-SNAPSHOT`, as described under [Set the next snapshot](#new-geoserver-version-set-the-next-snapshot), and push the branch with that commit on it.
+On `release/3.1.x`, set the next snapshot, `3.1.1-SNAPSHOT`, as described under [Set the next snapshot](#new-geoserver-version-set-the-next-snapshot), and push the branch with that commit on it. This branch has no pull request: it starts at the tag.
 
-On `main`, move to the next series, `3.2.0-SNAPSHOT`. This needs the fork branches of the 3.2.x series:
+On `r3.1.0`, move `main` to the next series, `3.2.0-SNAPSHOT`. This needs the fork branches of the 3.2.x series:
 
 - `gscloud/3.2.x/base` at upstream `main`, once upstream is at `3.2.0-SNAPSHOT`
 - `gscloud/3.2.x/version`, one commit on the base, made in the GeoServer clone with the upstream rename script:
@@ -241,17 +241,17 @@ On `main`, move to the next series, `3.2.0-SNAPSHOT`. This needs the fork branch
 - the pending patches rebased on the base
 - `gscloud/3.2.x/integration` merging them
 
-Once they exist, on `main` in the GeoServer Cloud checkout:
+Once they exist, on `r3.1.0` in the GeoServer Cloud checkout:
 
 - `.gitmodules`: the submodule branch on `gscloud/3.2.x/integration`
 - `make deps-sync` and `make deps`
 - `pom.xml`: `<revision>3.2.0-SNAPSHOT</revision>`
-- `src/pom.xml`: `<gs.version>3.2.0-CLOUD-SNAPSHOT</gs.version>` and `<gt.version>37-SNAPSHOT</gt.version>`
+- `src/pom.xml`: `<gs.version>3.2.0-CLOUD-SNAPSHOT</gs.version>`, `<gt.version>37.0-SNAPSHOT</gt.version>`, and the tileverse-geoserver snapshot for GeoServer 3.2
 - `compose/.env`: `TAG=3.2.0-SNAPSHOT`
 
-Commit them with the submodule pin as "Set version to 3.2.0-SNAPSHOT" and push `main`.
+Commit them with the submodule pin as "Set version to 3.2.0-SNAPSHOT", push the commit to the pull request, and merge it into `main` as described under [Reopen the branch](#reopen-the-branch).
 
-Until the 3.2.x branches exist, revert the release commit on `main` instead, as for a milestone. `main` then stays at `3.1.0-SNAPSHOT` on the 3.1.x integration branch, and moves on once the branches exist.
+Until the 3.2.x branches exist, revert the release commit on `r3.1.0` instead, as for a milestone. `main` then stays at `3.1.0-SNAPSHOT` on the 3.1.x integration branch, and moves on once the branches exist.
 
 ## Update the docs
 
@@ -261,18 +261,19 @@ The docs are published from `main`. After the images are out, update these in th
 - `docs/src/deploy/docker-compose/stable/`: the `geoservercloud/geoserver-cloud-*` image tags of the newest series, and `SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULT_LABEL: v3.1.0`, the release tag.
 - `README.md`: the Status section names the newest release and its GeoServer version.
 - `docs/dockerhub/*.md`: the image tags of the examples.
-- `docs/src/deploy/kubernetes/helm/index.md`: the `appVersion` of the chart example.
+- `docs/src/deploy/kubernetes/helm/`: the `appVersion` in `index.md`, the image tags in `values.yaml` and `README.md`, and the GeoServer ACL tag when it changes.
+- `docs/src/configuration/migration-3.1.0-to-3.1.1.md`: the settings to check when upgrading, when the release has any, added to the navigation in `docs/mkdocs.yml`. The release notes link to it. `migration-3.0.2-to-3.0.3.md` is an example.
 
 The `dev/` examples are not part of this. They follow the development on `main`.
 
-Check with `grep -rn -E 'geoserver-cloud-.*:[0-9]|DEFAULT_LABEL|appVersion' docs/src/deploy/docker-compose/{stable,maintenance} docs/dockerhub docs/src/deploy/kubernetes/helm/index.md`, then commit as "Update docs for 3.1.0". For a release from `main`, this commit can go on `r3.1.0` before the tag instead, as the `3.0.0` release did.
+Check with `grep -rn -E 'geoserver-cloud-.*:[0-9]|DEFAULT_LABEL|appVersion|tag:' docs/src/deploy/docker-compose/{stable,maintenance} docs/dockerhub docs/src/deploy/kubernetes/helm`, then commit as "Update docs for 3.1.0". For a release from `main`, this commit can go on `r3.1.0` before the tag instead, as the `3.0.0` release did.
 
 ## Reference
 
 ### Where the version lives
 
 - `pom.xml`: the `<revision>` property, the project version in Maven's [CI friendly versions](https://maven.apache.org/guides/mini/guide-maven-ci-friendly.html) scheme. Between releases it is a snapshot, `3.1.0-SNAPSHOT`. The release commit sets it to the release version, and the Docker images take their tag from it.
-- `src/pom.xml`: `<gs.version>` and `<gt.version>`, the GeoServer and GeoTools versions. Between releases they are snapshots too, `3.1.0-CLOUD-SNAPSHOT` and `36-SNAPSHOT`.
+- `src/pom.xml`: `<gs.version>` and `<gt.version>`, the GeoServer and GeoTools versions. Between releases they are snapshots too, `3.1.0-CLOUD-SNAPSHOT` and `36.0-SNAPSHOT`. `<tileverse-geoserver.version>` is the version of the tileverse GeoServer plugins: a release for a release of GeoServer Cloud, a snapshot in between.
 - `compose/.env`: `TAG`, the default image tag of the development compositions, the same value as `<revision>`.
 - `.gitmodules`: the branch of the GeoServer submodule, see [The fork branches](#the-fork-branches).
 
@@ -280,7 +281,7 @@ On `release/2.28.x`, `src/apps/infrastructure/gateway/pom.xml` has a `<version>`
 
 ### Branches and tags
 
-A series has a branch: `main` for the series in development, `release/3.1.x` once `3.1.0` is out. A release is prepared on a short-lived branch named after the version, `r3.1.0`, and tagged there as `v3.1.0`. The series branch is then fast-forwarded to the tag, and the next commit on it sets a snapshot version again.
+A series has a branch: `main` for the series in development, `release/3.1.x` once `3.1.0` is out. A release is prepared on a short-lived branch named after the version, `r3.1.0`, and tagged there as `v3.1.0`. The next commit on the release branch sets a snapshot version again, and its pull request is then merged into the series branch with a merge commit.
 
 The `Build and Push Docker images` workflow runs on pushes to `main` and `release/**`, where it publishes images under the snapshot version, and on tags, where it publishes the images under the release version and signs them. The GitHub release is not made by the workflow.
 
@@ -309,7 +310,7 @@ GeoServer Cloud needs two patches not yet in GeoServer, GEOS-10561 and GEOS-1142
 
 ### Why a series branch is pushed only at a snapshot
 
-The workflow publishes images for pushes to `main` and `release/**`, tagged with the version in `pom.xml`. A series branch pushed with the release version at its head rebuilds the `3.1.0` images and pushes them over the ones made by the tag. The branch build does not sign them, and the `3.1.0` tag on Docker Hub then points at unsigned images. Make the revert or the next snapshot commit first, then push.
+The workflow publishes images for pushes to `main` and `release/**`, tagged with the version in `pom.xml`. A series branch pushed with the release version at its head rebuilds the `3.1.0` images and pushes them over the ones made by the tag. The branch build does not sign them, and the `3.1.0` tag on Docker Hub then points at unsigned images. The pull request of the release is merged once it holds the revert or the next snapshot commit.
 
 ### Why the GitHub release is made by hand
 
