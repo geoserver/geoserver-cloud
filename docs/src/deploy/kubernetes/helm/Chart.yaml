@@ -6,7 +6,7 @@ version: 0.1.0
 dependencies:
   - name: 'geoservercloud'
     repository: https://camptocamp.github.io/helm-geoserver-cloud
-    version: 3.0.0-rc
+    version: 3.0.5
   # The official Bitnami chart repository no longer publishes free images;
   # mirror and bitnamilegacy images are used via GeOrchestra's OCI registry.
   - name: 'rabbitmq'

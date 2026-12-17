@@ -21,7 +21,7 @@ helm dependency update
 
 This downloads three charts into `./charts/`:
 
-- `geoservercloud` (the upstream GSC chart, pinned to `3.0.0-rc`).
+- `geoservercloud` (the upstream GSC chart, pinned to `3.0.5`).
 - `postgresql` and `rabbitmq` from `ghcr.io/georchestra/bitnami-helm-charts` — a mirror that still publishes free images.
 
 Expected last lines:
