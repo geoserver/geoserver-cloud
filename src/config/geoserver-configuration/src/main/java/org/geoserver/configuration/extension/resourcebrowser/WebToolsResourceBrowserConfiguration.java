@@ -11,8 +11,8 @@ import org.springframework.context.annotation.Import;
 
 /**
  * Configuration to enable the <a href=
- * "https://docs.geoserver.org/latest/en/user/configuration/tools/resource/browser.html">Resource Browser</a> extension
- * in the Web UI.
+ * "https://docs.geoserver.org/latest/en/user/configuration/tools/resource/browser/">Resource Browser</a> extension in
+ * the Web UI.
  *
  * @see "org.geoserver.cloud.autoconfigure.web.tools.WebToolsAutoConfiguration"
  */

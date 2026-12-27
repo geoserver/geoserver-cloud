@@ -45,4 +45,4 @@ Example use cases include:
 ## Related Documentation
 
 - [GeoServer App-Schema User Guide](https://docs.geoserver.org/latest/en/user/data/app-schema/index.html)
-- [App-Schema Tutorial](https://docs.geoserver.org/latest/en/user/data/app-schema/tutorial.html)
+- [App-Schema Tutorial](https://docs.geoserver.org/latest/en/user/data/app-schema/tutorial/)

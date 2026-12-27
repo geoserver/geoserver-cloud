@@ -6,14 +6,14 @@ When submitting pull request:
 
   We understand that fixing a single source file may require changes to several test case files to verify the fix addresses its intended problem.
 
-* **Large Contributions / Multiple Files / New Files:** To  contribute a new file, or if your change effects several files, sign a [Code Contribution License](http://docs.geoserver.org/latest/en/developer/policies/committing.html). It does not take long and you can send it via email.
+* **Large Contributions / Multiple Files / New Files:** To  contribute a new file, or if your change effects several files, sign a [Code Contribution License](https://docs.geoserver.org/latest/en/developer/policies/committing/). It does not take long and you can send it via email.
    * [Corporate contributor license](https://www.osgeo.org/resources/corporate-contributor-license/)
    * [Individual contributor license](https://www.osgeo.org/resources/individual-contributor-license/)
 
 This agreement can be printed, signed, scanned, and emailed to [info@osgeo.org](mailto:info@osgeo.org) at the Open Source Geospatial Foundation (OSGeo). [OSGeo](https://www.osgeo.org/about/)
 is the non-profit which holds the GeoServer codebase for the community.
 
-For more information, please review the section on  [submitting pull requests](http://docs.geoserver.org/latest/en/developer/policies/pull_request.html) and [making commits](http://docs.geoserver.org/latest/en/developer/policies/committing.html).
+For more information, please review the section on  [submitting pull requests](https://docs.geoserver.org/latest/en/developer/policies/pull_request/) and [making commits](https://docs.geoserver.org/latest/en/developer/policies/committing/).
 
 ## Pull Requests
 
