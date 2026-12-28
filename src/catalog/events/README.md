@@ -8,6 +8,10 @@ by the running service instance or a remote one, but is not tied to any
 distributed event delivery mechanism. That responsibility is left to
 an integration architectural layer.
 
+The backend stores a change before its event is published. Telling the other
+instances is best effort: if an event cannot be sent, the failure is logged and
+the write succeeds.
+
 Standard Spring `@EventListeners` can hence be used to implement
 orthogonal concerns. Care must be taken to filter out events
 by `InfoEvent.isLocal()` and `InfoEvent.isRemote()` as appropriate,

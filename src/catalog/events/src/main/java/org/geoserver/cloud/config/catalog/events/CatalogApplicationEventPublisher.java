@@ -114,8 +114,8 @@ public class CatalogApplicationEventPublisher {
         }
 
         /**
-         * @throws CatalogException meaning the operation that generated the event should be reverted (as handled by
-         *     Catalog.event())
+         * @throws CatalogException if a listener of the event fails. Nothing is reverted: the backend has already
+         *     stored the change.
          */
         private void publish(InfoEvent event) throws CatalogException {
             try {
