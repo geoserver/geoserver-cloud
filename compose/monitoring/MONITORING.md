@@ -118,6 +118,7 @@ Labeled by: `service`, `uri`, `method`, `status`, `outcome`
 
 ### GeoServer-specific Metrics
 - `geoserver_metrics_*` - Custom GeoServer metrics (if enabled)
+- `geoserver_bus_send_failures_total` - Catalog, configuration and security events not sent to the other instances
 
 ### RabbitMQ Metrics
 The RabbitMQ management plugin exposes metrics at http://rabbitmq:15692/metrics
