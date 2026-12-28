@@ -88,7 +88,7 @@ class PgconfigTileLayerEventListenerTest {
     }
 
     private TileLayerEvent event(boolean remote) {
-        TileLayerEvent event = TileLayerEvent.modified(this, LAYER_ID, "ws:roads", null);
+        TileLayerEvent event = TileLayerEvent.modified(LAYER_ID, "ws:roads", null);
         event.setRemote(remote);
         return event;
     }

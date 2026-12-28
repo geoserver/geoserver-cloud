@@ -13,3 +13,7 @@ The following diagram demonstrates the data flow on the event bus:
 5. The `RemoteGeoServerEventBridge` (listens to these `GeoServerEvent`s and) broadcasts `RemoteGeoServerEvent`s to the event bus.
 6. All registered microservices listen for incoming `RemoteGeoServerEvent`s
 7. The payload of these remote events will be published as local events to reload/refresh the catalog/config locally.
+
+The changes to tile layers, gridsets, blob stores and the GeoWebCache settings take the same path from step 5 on. GeoWebCache publishes them as `GeoWebCacheEvent`s, a type of `GeoServerEvent`.
+
+The change is already stored when step 5 runs. If the bridge cannot send an event, it logs a warning and adds one to the `geoserver.bus.send.failures` metric, and the request succeeds.

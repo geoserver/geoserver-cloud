@@ -283,11 +283,6 @@
       </dependency>
       <dependency>
         <groupId>org.geoserver.cloud.gwc</groupId>
-        <artifactId>gwc-cloud-bus-integration</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.geoserver.cloud.gwc</groupId>
         <artifactId>gwc-cloud-spring-boot-autoconfigure</artifactId>
         <version>${project.version}</version>
       </dependency>

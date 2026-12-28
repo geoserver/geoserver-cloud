@@ -91,10 +91,7 @@ class AzureBlobStoreXmlConfigurationTest {
         assertFalse(local.getBlobStore(bsi.getName()).isPresent());
         verify(remoteListener).handleAddBlobStore(bsi);
 
-        final Object unknownSource = new Object();
-        BlobStoreEvent event = new BlobStoreEvent(unknownSource);
-        event.setBlobStoreId(bsi.getName());
-        event.setEventType(CREATED);
+        BlobStoreEvent event = received(new BlobStoreEvent(CREATED, bsi.getName()));
 
         local.onBlobStoreEvent(event);
         BlobStoreInfo actual = local.getBlobStore(bsi.getName()).orElse(null);
@@ -133,10 +130,7 @@ class AzureBlobStoreXmlConfigurationTest {
         remote.modifyBlobStore(bsi);
         verify(remoteListener).handleModifyBlobStore(bsi);
 
-        final Object unknownSource = new Object();
-        BlobStoreEvent event = new BlobStoreEvent(unknownSource);
-        event.setBlobStoreId(bsi.getName());
-        event.setEventType(MODIFIED);
+        BlobStoreEvent event = received(new BlobStoreEvent(MODIFIED, bsi.getName()));
 
         local.onBlobStoreEvent(event);
         BlobStoreInfo actual = local.getBlobStore(bsi.getName()).orElse(null);
@@ -177,10 +171,7 @@ class AzureBlobStoreXmlConfigurationTest {
         assertEquals(expected, remote.getBlobStore(newName).orElse(null));
         assertFalse(local.getBlobStore(newName).isPresent());
 
-        final Object unknownSource = new Object();
-        BlobStoreEvent event = new BlobStoreEvent(unknownSource);
-        event.setBlobStoreId(newName);
-        event.setEventType(MODIFIED);
+        BlobStoreEvent event = received(new BlobStoreEvent(MODIFIED, newName));
 
         local.onBlobStoreEvent(event);
         assertEquals(expected, local.getBlobStore(newName).orElse(null));
@@ -209,13 +200,16 @@ class AzureBlobStoreXmlConfigurationTest {
         assertTrue(local.getBlobStore(bsi.getName()).isPresent());
         verify(remoteListener).handleRemoveBlobStore(bsi);
 
-        final Object unknownSource = new Object();
-        BlobStoreEvent event = new BlobStoreEvent(unknownSource);
-        event.setBlobStoreId(bsi.getName());
-        event.setEventType(DELETED);
+        BlobStoreEvent event = received(new BlobStoreEvent(DELETED, bsi.getName()));
 
         local.onBlobStoreEvent(event);
         assertFalse(local.getBlobStore(bsi.getName()).isPresent());
         verify(localListener).handleRemoveBlobStore(bsi);
+    }
+
+    /** The event as this instance gets it from another one. */
+    private static <E extends GeoWebCacheEvent> E received(E event) {
+        event.setRemote(true);
+        return event;
     }
 }
