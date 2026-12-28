@@ -7,6 +7,7 @@ package org.geoserver.cloud.event.bus;
 
 import com.google.common.annotations.VisibleForTesting;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +25,9 @@ import org.springframework.core.annotation.Order;
  * Listens to local catalog and configuration change {@link InfoEvent}s produced by this service instance and broadcasts
  * them to the cluster as {@link RemoteGeoServerEvent}, and conversely, listens to incoming
  * {@link RemoteGeoServerEvent}s and publishes their {@code event} payload as local events
+ *
+ * <p>Telling the other instances is best effort, because the backend has already stored the change. If the bridge
+ * cannot send an event, it logs and counts the failure, and the request succeeds.
  *
  * @see #publishRemoteEvent(GeoServerEvent)
  * @see #publishLocalEvent(RemoteGeoServerEvent)
@@ -50,6 +54,8 @@ public class RemoteGeoServerEventBridge implements DisposableBean {
     private final RemoteGeoServerEventMapper mapper;
 
     private final AtomicBoolean enabled = new AtomicBoolean(false);
+
+    private final AtomicLong sendFailures = new AtomicLong();
 
     public RemoteGeoServerEventBridge( //
             @NonNull Consumer<GeoServerEvent> localRemoteEventPublisher, //
@@ -86,6 +92,11 @@ public class RemoteGeoServerEventBridge implements DisposableBean {
         return enabled.get();
     }
 
+    /** The local events not sent to the other instances because of a failure. */
+    public long sendFailures() {
+        return sendFailures.get();
+    }
+
     /**
      * Highest priority listener for incoming {@link RemoteGeoServerEvent} events to resolve the payload
      * {@link CatalogInfo} properties, as they may come either as {@link ResolvingProxy} proxies, or {@code null} in
@@ -105,12 +116,17 @@ public class RemoteGeoServerEventBridge implements DisposableBean {
 
     /**
      * Lowest priority listener on a local {@link GeoServerEvent}, publishes a matching {@link RemoteGeoServerEvent} to
-     * the event bus
+     * the event bus. Failures are logged and counted, not rethrown.
      */
     @EventListener(GeoServerEvent.class)
     @Order(Ordered.LOWEST_PRECEDENCE)
     public void publishRemoteEvent(GeoServerEvent event) {
-        mapper.mapIfLocal(event).ifPresentOrElse(this::dispatchAccepted, () -> logIgnoreRemoteLocal(event));
+        try {
+            mapper.mapIfLocal(event).ifPresentOrElse(this::dispatchAccepted, () -> logIgnoreRemoteLocal(event));
+        } catch (RuntimeException e) {
+            sendFailures.incrementAndGet();
+            log.warn("Event not sent to the other instances: {}", event.toShortString(), e);
+        }
     }
 
     private void dispatchAccepted(RemoteGeoServerEvent event) {
@@ -124,13 +140,8 @@ public class RemoteGeoServerEventBridge implements DisposableBean {
     }
 
     private void doSend(RemoteGeoServerEvent outgoing) {
-        try {
-            outboundEventPublisher.accept(outgoing);
-            logOutgoing(outgoing);
-        } catch (RuntimeException e) {
-            log.error("error broadcasting {}", outgoing, e);
-            throw e;
-        }
+        outboundEventPublisher.accept(outgoing);
+        logOutgoing(outgoing);
     }
 
     private void doReceive(RemoteGeoServerEvent incoming) {

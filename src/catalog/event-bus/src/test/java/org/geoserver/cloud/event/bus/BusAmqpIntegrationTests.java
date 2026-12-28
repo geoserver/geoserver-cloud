@@ -25,7 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
+import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.net.ServerSocket;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -118,15 +120,29 @@ public abstract class BusAmqpIntegrationTests {
     @BeforeAll
     static void setUpRemoteApplicationContext() {
 
-        remoteAppContext = new SpringApplicationBuilder(
-                        TestConfigurationAutoConfiguration.class, BusEventCollector.class)
+        remoteAppContext = newApplicationContext("app:2", rabbitMQContainer.getAmqpPort());
+    }
+
+    /** Starts a service instance with RabbitMQ down: nothing listens on the configured port. */
+    protected static ConfigurableApplicationContext newApplicationContextWithBrokerDown() throws IOException {
+        return newApplicationContext("app:3", closedPort());
+    }
+
+    private static ConfigurableApplicationContext newApplicationContext(String busId, int amqpPort) {
+        return new SpringApplicationBuilder(TestConfigurationAutoConfiguration.class, BusEventCollector.class)
                 .run(
                         "--spring.cloud.bus.enabled=true",
                         "--server.port=0",
                         "--spring.rabbitmq.host=" + rabbitMQContainer.getHost(),
-                        "--spring.rabbitmq.port=" + rabbitMQContainer.getAmqpPort(),
-                        "--spring.cloud.bus.id=app:2",
+                        "--spring.rabbitmq.port=" + amqpPort,
+                        "--spring.cloud.bus.id=" + busId,
                         "--spring.autoconfigure.exclude=org.springframework.cloud.stream.test.binder.TestSupportBinderAutoConfiguration");
+    }
+
+    private static int closedPort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
     }
 
     @AfterAll

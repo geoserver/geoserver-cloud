@@ -16,6 +16,10 @@ listening to the events depend on that module only.
   shared by the services.
 - The bridge unwraps the incoming `RemoteGeoServerEvent`s and publishes their `GeoServerEvent` locally, marked as remote
   (`GeoServerEvent.isRemote()`). The events sent by the instance itself are ignored.
+- Telling the other instances is best effort, because the backend has already stored the change. If the bridge cannot
+  send an event, it logs a warning, adds one to the `geoserver.bus.send.failures` counter, and the request succeeds.
+  With the pgconfig backend, the other instances keep their cached copy of a catalog or configuration object until a
+  reset (`POST /rest/reset`), or until they subscribe to the bus again.
 - With RabbitMQ as transport, `RemoteEventsResumedPublisher` publishes a local `RemoteEventsResumed` event when the
   consumer subscribes to its queue, at startup or after a lost connection. Listeners holding state derived from the
   events, such as caches, empty or rebuild it.

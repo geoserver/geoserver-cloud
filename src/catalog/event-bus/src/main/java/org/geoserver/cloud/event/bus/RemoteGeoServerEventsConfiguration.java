@@ -5,6 +5,8 @@
 
 package org.geoserver.cloud.event.bus;
 
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.geoserver.catalog.Catalog;
@@ -134,6 +136,20 @@ public class RemoteGeoServerEventsConfiguration {
         @Bean
         RemoteEventsResumedPublisher remoteEventsResumedPublisher(ApplicationEventPublisher eventPublisher) {
             return new RemoteEventsResumedPublisher(eventPublisher);
+        }
+    }
+
+    /** Registers the {@code geoserver.bus.send.failures} counter when Micrometer is available. */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(MeterBinder.class)
+    static class SendFailuresMetricConfiguration {
+
+        @Bean
+        MeterBinder busSendFailures(RemoteGeoServerEventBridge bridge) {
+            return registry -> FunctionCounter.builder(
+                            "geoserver.bus.send.failures", bridge, RemoteGeoServerEventBridge::sendFailures)
+                    .description("Events not sent to the other service instances")
+                    .register(registry);
         }
     }
 }
