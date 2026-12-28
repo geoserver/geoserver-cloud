@@ -16,6 +16,8 @@ listening to the events depend on that module only.
   shared by the services.
 - The bridge unwraps the incoming `RemoteGeoServerEvent`s and publishes their `GeoServerEvent` locally, marked as remote
   (`GeoServerEvent.isRemote()`). The events sent by the instance itself are ignored.
+- The GeoWebCache events (`GeoWebCacheEvent`) use the same bridge. The instances running GeoWebCache register their JSON
+  types with `GeoWebCacheEventsModule`. The other instances do not know these types, and ignore the events.
 - Telling the other instances is best effort, because the backend has already stored the change. If the bridge cannot
   send an event, it logs a warning, adds one to the `geoserver.bus.send.failures` counter, and the request succeeds.
   With the pgconfig backend, the other instances keep their cached copy of a catalog or configuration object until a

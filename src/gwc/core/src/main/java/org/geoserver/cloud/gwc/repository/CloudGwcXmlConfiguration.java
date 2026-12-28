@@ -85,7 +85,7 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
     @EventListener(GridsetEvent.class)
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public boolean onGridsetEvent(GridsetEvent event) throws Exception {
-        final boolean isRemote = !isLocal(event);
+        final boolean isRemote = event.isRemote();
         if (isRemote) {
             reload(event);
         }
@@ -94,7 +94,7 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
 
     @EventListener(BlobStoreEvent.class)
     public boolean onBlobStoreEvent(BlobStoreEvent event) throws Exception {
-        if (isLocal(event)) {
+        if (event.isLocal()) {
             return false;
         }
 
@@ -128,10 +128,6 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
         return true;
     }
 
-    private boolean isLocal(GeoWebCacheEvent event) {
-        return event.getSource() == this;
-    }
-
     private void reload(GeoWebCacheEvent event) throws Exception {
         log.info("reloading {} configuration upon {}", getConfigLocation(), event);
         lock.writeLock().lock();
@@ -152,7 +148,7 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
         } finally {
             lock.writeLock().unlock();
         }
-        publisher.accept(new GridsetEvent(this, CREATED, gridSet.getName()));
+        publisher.accept(new GridsetEvent(CREATED, gridSet.getName()));
     }
 
     @Override
@@ -163,7 +159,7 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
         } finally {
             lock.writeLock().unlock();
         }
-        publisher.accept(new GridsetEvent(this, MODIFIED, gridSet.getName()));
+        publisher.accept(new GridsetEvent(MODIFIED, gridSet.getName()));
     }
 
     @Override
@@ -174,7 +170,7 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
         } finally {
             lock.writeLock().unlock();
         }
-        publisher.accept(new GridsetEvent(this, DELETED, gridSetName));
+        publisher.accept(new GridsetEvent(DELETED, gridSetName));
     }
 
     @Override
@@ -185,7 +181,7 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
         } finally {
             lock.writeLock().unlock();
         }
-        publisher.accept(new BlobStoreEvent(this, CREATED, bs.getName()));
+        publisher.accept(new BlobStoreEvent(CREATED, bs.getName()));
     }
 
     @Override
@@ -196,7 +192,7 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
         } finally {
             lock.writeLock().unlock();
         }
-        publisher.accept(new BlobStoreEvent(this, MODIFIED, bs.getName()));
+        publisher.accept(new BlobStoreEvent(MODIFIED, bs.getName()));
     }
 
     @Override
@@ -207,7 +203,7 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
         } finally {
             lock.writeLock().unlock();
         }
-        publisher.accept(new BlobStoreEvent(this, MODIFIED, oldName, newName));
+        publisher.accept(new BlobStoreEvent(MODIFIED, oldName, newName));
     }
 
     @Override
@@ -218,7 +214,7 @@ public class CloudGwcXmlConfiguration extends XMLConfiguration {
         } finally {
             lock.writeLock().unlock();
         }
-        publisher.accept(new BlobStoreEvent(this, DELETED, blobStoreName));
+        publisher.accept(new BlobStoreEvent(DELETED, blobStoreName));
     }
 
     /*

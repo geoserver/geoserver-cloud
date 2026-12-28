@@ -5,24 +5,28 @@
 
 package org.geoserver.cloud.gwc.event;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonTypeName;
 import java.io.Serial;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.Setter;
 
 /** @since 1.0 */
+@JsonTypeName("GridsetEvent")
 public class GridsetEvent extends GeoWebCacheEvent {
     @Serial
     private static final long serialVersionUID = 1L;
 
     private @Getter @Setter String gridsetId;
 
-    public GridsetEvent(Object source) {
-        super(source);
+    @JsonCreator
+    protected GridsetEvent() {
+        // default constructor, needed for deserialization
     }
 
-    public GridsetEvent(Object source, @NonNull Type eventType, @NonNull String gridsetId) {
-        super(source, eventType);
+    public GridsetEvent(@NonNull Type eventType, @NonNull String gridsetId) {
+        super(eventType);
         this.gridsetId = gridsetId;
     }
 

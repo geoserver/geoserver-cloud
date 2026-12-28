@@ -65,7 +65,7 @@ public class GeoServerTileLayerConfiguration extends ForwardingTileLayerConfigur
     }
 
     private void created(@NonNull TileLayer tl) {
-        eventPublisher.accept(TileLayerEvent.created(this, publishedInfoId(tl), tl.getName()));
+        eventPublisher.accept(TileLayerEvent.created(publishedInfoId(tl), tl.getName()));
     }
 
     @Override
@@ -76,7 +76,7 @@ public class GeoServerTileLayerConfiguration extends ForwardingTileLayerConfigur
     }
 
     private void deleted(String layerId, String layerName) {
-        eventPublisher.accept(TileLayerEvent.deleted(this, layerId, layerName));
+        eventPublisher.accept(TileLayerEvent.deleted(layerId, layerName));
     }
 
     @Override
@@ -102,7 +102,7 @@ public class GeoServerTileLayerConfiguration extends ForwardingTileLayerConfigur
     private void modified(@NonNull TileLayer layer, String oldName) {
         String id = publishedInfoId(layer);
         String name = layer.getName();
-        TileLayerEvent event = TileLayerEvent.modified(this, id, name, oldName);
+        TileLayerEvent event = TileLayerEvent.modified(id, name, oldName);
         eventPublisher.accept(event);
     }
 

@@ -9,17 +9,19 @@ import java.io.Serial;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.Setter;
+import org.geoserver.cloud.event.GeoServerEvent;
 import org.geoserver.gwc.layer.TileLayerCatalogListener;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.ApplicationEvent;
+import org.springframework.core.style.ToStringCreator;
 
 /**
  * Local {@link ApplicationContext} event issued to replace the tightly coupled {@link TileLayerCatalogListener} by
  * loosely coupled application events
  *
  * @since 1.0
+ * @see GeoWebCacheEventsModule
  */
-public abstract class GeoWebCacheEvent extends ApplicationEvent {
+public abstract class GeoWebCacheEvent extends GeoServerEvent {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -31,24 +33,25 @@ public abstract class GeoWebCacheEvent extends ApplicationEvent {
     }
 
     private @NonNull @Getter @Setter Type eventType;
-    private @Getter @Setter String id;
 
-    /** True on the local copy of an event received from another service instance. */
-    private @Getter @Setter boolean remote;
-
-    protected GeoWebCacheEvent(Object source) {
-        this(source, null);
+    @SuppressWarnings("java:S2637")
+    protected GeoWebCacheEvent() {
+        // default constructor, needed for deserialization
     }
 
-    protected GeoWebCacheEvent(Object source, Type eventType) {
-        super(source);
+    protected GeoWebCacheEvent(@NonNull Type eventType) {
+        super(System.currentTimeMillis(), resolveAuthor());
         this.eventType = eventType;
     }
 
     @Override
-    public String toString() {
-        return "%s[%s '%s' id: %s timestamp: %s]"
-                .formatted(getClass().getSimpleName(), getEventType(), getObjectId(), getId(), getTimestamp());
+    public String toShortString() {
+        return "%s[origin: %s, %s %s]"
+                .formatted(getClass().getSimpleName(), getOrigin(), getEventType(), getObjectId());
+    }
+
+    protected @Override ToStringCreator toStringBuilder() {
+        return super.toStringBuilder().append("eventType", getEventType()).append("object", getObjectId());
     }
 
     protected abstract String getObjectId();

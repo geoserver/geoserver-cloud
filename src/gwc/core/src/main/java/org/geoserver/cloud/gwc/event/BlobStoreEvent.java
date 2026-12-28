@@ -5,12 +5,15 @@
 
 package org.geoserver.cloud.gwc.event;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonTypeName;
 import java.io.Serial;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.Setter;
 
 /** @since 1.0 */
+@JsonTypeName("BlobStoreEvent")
 public class BlobStoreEvent extends GeoWebCacheEvent {
     @Serial
     private static final long serialVersionUID = 1L;
@@ -19,17 +22,18 @@ public class BlobStoreEvent extends GeoWebCacheEvent {
 
     private @Getter @Setter String oldName;
 
-    public BlobStoreEvent(Object source) {
-        super(source);
+    @JsonCreator
+    protected BlobStoreEvent() {
+        // default constructor, needed for deserialization
     }
 
-    public BlobStoreEvent(Object source, @NonNull Type eventType, @NonNull String blobStoreName) {
-        super(source, eventType);
+    public BlobStoreEvent(@NonNull Type eventType, @NonNull String blobStoreName) {
+        super(eventType);
         this.blobStoreId = blobStoreName;
     }
 
-    public BlobStoreEvent(Object source, @NonNull Type eventType, String oldName, @NonNull String blobStoreName) {
-        super(source, eventType);
+    public BlobStoreEvent(@NonNull Type eventType, String oldName, @NonNull String blobStoreName) {
+        super(eventType);
         this.oldName = oldName;
         this.blobStoreId = blobStoreName;
     }
