@@ -95,7 +95,7 @@ class CloudGwcXmlConfigurationTest {
         GridSet gridset = defaultGridsets.worldCRS84Quad();
         assertNull(config.getGridSet(gridset.getName()).orElse(null));
         config.addGridSet(gridset);
-        expect(new GridsetEvent(config, CREATED, gridset.getName()));
+        expect(new GridsetEvent(CREATED, gridset.getName()));
         assertEquals(gridset, config.getGridSet(gridset.getName()).orElse(null));
     }
 
@@ -106,7 +106,7 @@ class CloudGwcXmlConfigurationTest {
         gridset.setDescription("modified");
 
         config.modifyGridSet(gridset);
-        expect(new GridsetEvent(config, MODIFIED, gridset.getName()));
+        expect(new GridsetEvent(MODIFIED, gridset.getName()));
         assertEquals(gridset, config.getGridSet(gridset.getName()).orElse(null));
     }
 
@@ -117,7 +117,7 @@ class CloudGwcXmlConfigurationTest {
         assertEquals(gridset, config.getGridSet(gridset.getName()).orElse(null));
 
         config.removeGridSet(gridset.getName());
-        expect(new GridsetEvent(config, DELETED, gridset.getName()));
+        expect(new GridsetEvent(DELETED, gridset.getName()));
         assertFalse(config.getGridSet(gridset.getName()).isPresent());
     }
 
@@ -125,7 +125,7 @@ class CloudGwcXmlConfigurationTest {
     void testBlobStoreAdd() {
         BlobStoreInfo bs = new FileBlobStoreInfo("testbs");
         config.addBlobStore(bs);
-        expect(new BlobStoreEvent(config, CREATED, bs.getName()));
+        expect(new BlobStoreEvent(CREATED, bs.getName()));
         assertEquals(bs, config.getBlobStore(bs.getName()).orElse(null));
     }
 
@@ -138,7 +138,7 @@ class CloudGwcXmlConfigurationTest {
         bs.setDefault(true);
         bs.setName("newname");
         config.modifyBlobStore(bs);
-        expect(new BlobStoreEvent(config, MODIFIED, bs.getName()));
+        expect(new BlobStoreEvent(MODIFIED, bs.getName()));
         assertEquals(bs, config.getBlobStore(bs.getName()).orElse(null));
     }
 
@@ -148,7 +148,7 @@ class CloudGwcXmlConfigurationTest {
         config.addBlobStore(bs);
 
         config.renameBlobStore("testbs", "newbsname");
-        expect(new BlobStoreEvent(config, MODIFIED, "newbsname"));
+        expect(new BlobStoreEvent(MODIFIED, "newbsname"));
 
         assertFalse(config.getBlobStore("testbs").isPresent());
         assertTrue(config.getBlobStore("newbsname").isPresent());
@@ -163,14 +163,14 @@ class CloudGwcXmlConfigurationTest {
         config.addBlobStore(new FileBlobStoreInfo("testbs"));
         assertTrue(config.getBlobStore("testbs").isPresent());
         config.removeBlobStore("testbs");
-        expect(new BlobStoreEvent(config, DELETED, "testbs"));
+        expect(new BlobStoreEvent(DELETED, "testbs"));
         assertFalse(config.getBlobStore("testbs").isPresent());
     }
 
     @Test
     void testOnGridsetEvent_ignore_self_issued_event() throws Exception {
-        // if event.getSource() == config, ignore it
-        assertFalse(config.onGridsetEvent(new GridsetEvent(config)), "self issued event should be ignored");
+        GridsetEvent local = new GridsetEvent(CREATED, "EPSG:4326x2");
+        assertFalse(config.onGridsetEvent(local), "self issued event should be ignored");
     }
 
     @Test
@@ -187,10 +187,7 @@ class CloudGwcXmlConfigurationTest {
         assertFalse(local.getGridSet(gridset.getName()).isPresent());
         assertTrue(remote.getGridSet(gridset.getName()).isPresent());
 
-        final Object unknownSource = new Object();
-        GridsetEvent remoteEvent = new GridsetEvent(unknownSource);
-        remoteEvent.setGridsetId(gridset.getName());
-        remoteEvent.setEventType(CREATED);
+        GridsetEvent remoteEvent = received(new GridsetEvent(CREATED, gridset.getName()));
 
         assertTrue(local.onGridsetEvent(remoteEvent));
         GridSet actual = local.getGridSet(gridset.getName()).orElse(null);
@@ -212,10 +209,7 @@ class CloudGwcXmlConfigurationTest {
         gridset.setDescription("modified");
         remote.modifyGridSet(gridset);
 
-        final Object unknownSource = new Object();
-        GridsetEvent event = new GridsetEvent(unknownSource);
-        event.setGridsetId(gridset.getName());
-        event.setEventType(MODIFIED);
+        GridsetEvent event = received(new GridsetEvent(MODIFIED, gridset.getName()));
 
         local.onGridsetEvent(event);
         GridSet actual = local.getGridSet(gridset.getName()).orElse(null);
@@ -241,10 +235,7 @@ class CloudGwcXmlConfigurationTest {
         assertFalse(remote.getGridSet(gridset.getName()).isPresent());
         assertTrue(local.getGridSet(gridset.getName()).isPresent());
 
-        final Object unknownSource = new Object();
-        GridsetEvent event = new GridsetEvent(unknownSource);
-        event.setGridsetId(gridset.getName());
-        event.setEventType(DELETED);
+        GridsetEvent event = received(new GridsetEvent(DELETED, gridset.getName()));
 
         local.onGridsetEvent(event);
         assertFalse(local.getGridSet(gridset.getName()).isPresent());
@@ -259,7 +250,7 @@ class CloudGwcXmlConfigurationTest {
         GridsetReader reader = new GridsetReader(config, gridset.getName());
 
         try (GenericApplicationContext context = EventListenerContext.of(reader, config)) {
-            context.publishEvent(new GridsetEvent(remote, CREATED, gridset.getName()));
+            context.publishEvent(received(new GridsetEvent(CREATED, gridset.getName())));
         }
 
         assertTrue(reader.found, "the gridset added through the other instance");
@@ -285,10 +276,7 @@ class CloudGwcXmlConfigurationTest {
         assertFalse(local.getBlobStore(bsi.getName()).isPresent());
         verify(remoteListener).handleAddBlobStore(bsi);
 
-        final Object unknownSource = new Object();
-        BlobStoreEvent event = new BlobStoreEvent(unknownSource);
-        event.setBlobStoreId(bsi.getName());
-        event.setEventType(CREATED);
+        BlobStoreEvent event = received(new BlobStoreEvent(CREATED, bsi.getName()));
 
         local.onBlobStoreEvent(event);
         BlobStoreInfo actual = local.getBlobStore(bsi.getName()).orElse(null);
@@ -320,10 +308,7 @@ class CloudGwcXmlConfigurationTest {
         remote.modifyBlobStore(bsi);
         verify(remoteListener).handleModifyBlobStore(bsi);
 
-        final Object unknownSource = new Object();
-        BlobStoreEvent event = new BlobStoreEvent(unknownSource);
-        event.setBlobStoreId(bsi.getName());
-        event.setEventType(MODIFIED);
+        BlobStoreEvent event = received(new BlobStoreEvent(MODIFIED, bsi.getName()));
 
         local.onBlobStoreEvent(event);
         BlobStoreInfo actual = local.getBlobStore(bsi.getName()).orElse(null);
@@ -353,10 +338,7 @@ class CloudGwcXmlConfigurationTest {
         assertEquals(expected, remote.getBlobStore(newName).orElse(null));
         assertFalse(local.getBlobStore(newName).isPresent());
 
-        final Object unknownSource = new Object();
-        BlobStoreEvent event = new BlobStoreEvent(unknownSource);
-        event.setBlobStoreId(newName);
-        event.setEventType(MODIFIED);
+        BlobStoreEvent event = received(new BlobStoreEvent(MODIFIED, newName));
 
         local.onBlobStoreEvent(event);
         assertEquals(expected, local.getBlobStore(newName).orElse(null));
@@ -385,14 +367,17 @@ class CloudGwcXmlConfigurationTest {
         assertTrue(local.getBlobStore(bsi.getName()).isPresent());
         verify(remoteListener).handleRemoveBlobStore(bsi);
 
-        final Object unknownSource = new Object();
-        BlobStoreEvent event = new BlobStoreEvent(unknownSource);
-        event.setBlobStoreId(bsi.getName());
-        event.setEventType(DELETED);
+        BlobStoreEvent event = received(new BlobStoreEvent(DELETED, bsi.getName()));
 
         local.onBlobStoreEvent(event);
         assertFalse(local.getBlobStore(bsi.getName()).isPresent());
         verify(localListener).handleRemoveBlobStore(bsi);
+    }
+
+    /** The event as this instance gets it from another one. */
+    private static <E extends GeoWebCacheEvent> E received(E event) {
+        event.setRemote(true);
+        return event;
     }
 
     private void expect(GridsetEvent expected) {

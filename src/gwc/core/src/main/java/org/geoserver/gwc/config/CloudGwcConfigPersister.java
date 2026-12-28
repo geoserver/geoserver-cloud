@@ -65,7 +65,7 @@ public class CloudGwcConfigPersister extends GWCConfigPersister {
     public void save(final GWCConfig config) throws IOException {
         super.save(config);
         this.configuration = config;
-        eventPublisher.accept(new ConfigChangeEvent(this));
+        eventPublisher.accept(ConfigChangeEvent.createLocal());
     }
 
     /**
@@ -75,8 +75,7 @@ public class CloudGwcConfigPersister extends GWCConfigPersister {
     @EventListener(ConfigChangeEvent.class)
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public void reloadOnRemoteConfigChangeEvent(ConfigChangeEvent event) throws IOException {
-        final boolean isRemote = event.getSource() != this;
-        if (isRemote) {
+        if (event.isRemote()) {
             log.info("Reloading gwc configuration upon remote config change event");
             GWCConfig config = reload();
             this.configuration = config;

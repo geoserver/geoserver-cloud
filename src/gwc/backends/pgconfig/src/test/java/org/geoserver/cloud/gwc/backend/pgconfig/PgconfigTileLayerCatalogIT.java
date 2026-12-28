@@ -362,7 +362,7 @@ class PgconfigTileLayerCatalogIT {
         assertThat(tileLayer("ws:roads").getBlobStoreId()).isNotEqualTo("other-instance");
 
         changeBlobStoreWithSql(layerId, "other-instance");
-        TileLayerEvent remote = TileLayerEvent.modified(this, layerId, "ws:roads", null);
+        TileLayerEvent remote = TileLayerEvent.modified(layerId, "ws:roads", null);
         remote.setRemote(true);
         new PgconfigTileLayerEventListener(cache, RemoteChangeCounter.shared()).onTileLayerEvent(remote);
 
@@ -409,7 +409,7 @@ class PgconfigTileLayerCatalogIT {
         GeoServerTileLayer built = tileLayer("ws:roads");
         GeoServerTileLayer kept = tileLayer("ws:roads");
 
-        builtTileLayers.onGeoWebCacheEvent(new GridsetEvent(this, Type.MODIFIED, EPSG_4326));
+        builtTileLayers.onGeoWebCacheEvent(new GridsetEvent(Type.MODIFIED, EPSG_4326));
 
         GeoServerTileLayer rebuilt = tileLayer("ws:roads");
         assertThat(kept).isSameAs(built);

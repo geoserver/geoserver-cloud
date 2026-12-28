@@ -115,7 +115,6 @@ geoserver:
         org.geoserver.cloud.autoconfigure.catalog.event: debug
         org.geoserver.cloud.config.catalog.events: debug
         org.geoserver.cloud.catalog.backend.datadir: debug
-        org.geoserver.cloud.gwc.bus: debug
         org.geoserver.cloud.gwc.repository: debug
         org.geoserver.acl.messaging.bus: debug
       DEBUG_LOCKS:

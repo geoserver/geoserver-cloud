@@ -105,7 +105,7 @@ public class PgconfigGwcCatalogRenameListener implements CatalogListener {
     @Override
     public void handleRemoveEvent(CatalogRemoveEvent event) throws CatalogException {
         if (event.getSource() instanceof PublishedInfo published) {
-            eventPublisher.accept(TileLayerEvent.deleted(this, published.getId(), published.prefixedName()));
+            eventPublisher.accept(TileLayerEvent.deleted(published.getId(), published.prefixedName()));
         }
     }
 
@@ -303,8 +303,7 @@ public class PgconfigGwcCatalogRenameListener implements CatalogListener {
         for (TileLayerRename pair : pairs) {
             String publishedId = pair.publishedId();
             if (publishedId != null) {
-                eventPublisher.accept(
-                        TileLayerEvent.modified(this, publishedId, pair.newPrefixed(), pair.oldPrefixed()));
+                eventPublisher.accept(TileLayerEvent.modified(publishedId, pair.newPrefixed(), pair.oldPrefixed()));
             }
         }
     }

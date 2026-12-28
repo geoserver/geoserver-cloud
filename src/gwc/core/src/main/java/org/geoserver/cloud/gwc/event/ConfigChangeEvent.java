@@ -5,13 +5,26 @@
 
 package org.geoserver.cloud.gwc.event;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonTypeName;
+
+@JsonTypeName("ConfigChangeEvent")
 @SuppressWarnings("serial")
 public class ConfigChangeEvent extends GeoWebCacheEvent {
 
     public static final String OBJECT_ID = "gwcConfig";
 
-    public ConfigChangeEvent(Object source) {
-        super(source, Type.MODIFIED);
+    @JsonCreator
+    protected ConfigChangeEvent() {
+        // default constructor, needed for deserialization
+    }
+
+    private ConfigChangeEvent(Type eventType) {
+        super(eventType);
+    }
+
+    public static ConfigChangeEvent createLocal() {
+        return new ConfigChangeEvent(Type.MODIFIED);
     }
 
     @Override

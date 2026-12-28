@@ -31,6 +31,7 @@ classDiagram
     direction LR
     GeoServerEvent <|-- UpdateSequenceEvent
     GeoServerEvent <|-- LifecycleEvent
+    GeoServerEvent <|-- GeoWebCacheEvent
     LifecycleEvent <|-- ReloadEvent
     LifecycleEvent <|-- ResetEvent
     UpdateSequenceEvent <|-- InfoEvent

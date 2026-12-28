@@ -30,7 +30,7 @@ class CloudGwcConfigPersisterTest {
         MetaTilingReader reader = new MetaTilingReader(persister);
 
         try (GenericApplicationContext context = EventListenerContext.of(reader, persister)) {
-            context.publishEvent(new ConfigChangeEvent(otherInstance));
+            context.publishEvent(remoteChange());
         }
 
         assertThat(reader.metaTilingX).isEqualTo(7);
@@ -40,6 +40,13 @@ class CloudGwcConfigPersisterTest {
     private CloudGwcConfigPersister newPersister() {
         GeoServerResourceLoader resourceLoader = new GeoServerResourceLoader(dataDirectory.toFile());
         return new CloudGwcConfigPersister(new XStreamPersisterFactory(), resourceLoader, event -> {});
+    }
+
+    /** The event published by the other instance on save, as this instance gets it. */
+    private static ConfigChangeEvent remoteChange() {
+        ConfigChangeEvent event = ConfigChangeEvent.createLocal();
+        event.setRemote(true);
+        return event;
     }
 
     private static GWCConfig metaTiling(int metaTilingX) {

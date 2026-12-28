@@ -124,12 +124,15 @@ public abstract class BusAmqpIntegrationTests {
     }
 
     /** Starts a service instance with RabbitMQ down: nothing listens on the configured port. */
-    protected static ConfigurableApplicationContext newApplicationContextWithBrokerDown() throws IOException {
-        return newApplicationContext("app:3", closedPort());
+    protected static ConfigurableApplicationContext newApplicationContextWithBrokerDown(Class<?>... configurations)
+            throws IOException {
+        return newApplicationContext("app:3", closedPort(), configurations);
     }
 
-    private static ConfigurableApplicationContext newApplicationContext(String busId, int amqpPort) {
+    private static ConfigurableApplicationContext newApplicationContext(
+            String busId, int amqpPort, Class<?>... configurations) {
         return new SpringApplicationBuilder(TestConfigurationAutoConfiguration.class, BusEventCollector.class)
+                .sources(configurations)
                 .run(
                         "--spring.cloud.bus.enabled=true",
                         "--server.port=0",

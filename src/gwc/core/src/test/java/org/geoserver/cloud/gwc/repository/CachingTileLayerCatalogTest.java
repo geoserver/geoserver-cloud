@@ -95,9 +95,9 @@ class CachingTileLayerCatalogTest {
             public void onEvent(String layerId, Type type) {
                 TileLayerEvent event =
                         switch (type) {
-                            case CREATE -> TileLayerEvent.created(this, layerId, origName);
-                            case MODIFY -> TileLayerEvent.modified(this, layerId, newName, origName);
-                            case DELETE -> TileLayerEvent.deleted(this, layerId, newName);
+                            case CREATE -> TileLayerEvent.created(layerId, origName);
+                            case MODIFY -> TileLayerEvent.modified(layerId, newName, origName);
+                            case DELETE -> TileLayerEvent.deleted(layerId, newName);
                             default -> throw new IllegalStateException();
                         };
                 caching.onTileLayerEvent(event);
