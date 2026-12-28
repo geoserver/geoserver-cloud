@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +54,7 @@ import org.geotools.geometry.jts.ReferencedEnvelope;
 import org.geotools.referencing.CRS;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ConfigurableApplicationContext;
 
 class CatalogRemoteApplicationEventsIT extends BusAmqpIntegrationTests {
 
@@ -500,6 +502,20 @@ class CatalogRemoteApplicationEventsIT extends BusAmqpIntegrationTests {
         testRemoteRemoveEvent(testData.wmtsStoreA, catalog::remove, eventType);
         testRemoteRemoveEvent(testData.namespaceA, catalog::remove, eventType);
         testRemoteRemoveEvent(testData.workspaceA, catalog::remove, eventType);
+    }
+
+    // the workspace is stored before its event is sent: the failed send must not fail the add
+    @Test
+    void addSucceedsWithBrokerDown() throws IOException {
+        try (ConfigurableApplicationContext brokerDown = newApplicationContextWithBrokerDown()) {
+            Catalog brokerDownCatalog = brokerDown.getBean("rawCatalog", Catalog.class);
+            WorkspaceInfo workspace = brokerDownCatalog.getFactory().createWorkspace();
+            workspace.setName("stored");
+
+            brokerDownCatalog.add(workspace);
+
+            assertThat(brokerDownCatalog.getWorkspaceByName("stored")).isNotNull();
+        }
     }
 
     private <E extends InfoEvent> E testCatalogModifiedEvent(

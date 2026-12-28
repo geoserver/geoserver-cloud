@@ -11,7 +11,6 @@ import java.util.function.Supplier;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.geoserver.catalog.CatalogException;
 import org.geoserver.cloud.gwc.event.GeoWebCacheEvent;
 import org.mapstruct.factory.Mappers;
 import org.springframework.cloud.bus.event.RemoteApplicationEvent;
@@ -43,12 +42,18 @@ public class GeoWebCacheRemoteEventsBroker {
 
     private final RemoteEventMapper mapper = Mappers.getMapper(RemoteEventMapper.class);
 
+    /**
+     * Sends a local event to the other instances. Failures are logged, not rethrown, because the change is already
+     * stored.
+     */
     @EventListener(GeoWebCacheEvent.class)
-    public void publishRemoteEvent(GeoWebCacheEvent localEvent) throws CatalogException {
+    public void publishRemoteEvent(GeoWebCacheEvent localEvent) {
         if (isFromSelf(localEvent)) {
-            String originService = originService();
-            RemoteGeoWebCacheEvent remoteEvent = mapper.toRemote(localEvent, this, originService);
-            publish(localEvent, remoteEvent);
+            try {
+                send(localEvent);
+            } catch (RuntimeException e) {
+                log.warn("Event not sent to the other instances: {}", localEvent, e);
+            }
         }
     }
 
@@ -58,6 +63,11 @@ public class GeoWebCacheRemoteEventsBroker {
             GeoWebCacheEvent localEvent = mapper.toLocal(remoteEvent, this);
             publish(remoteEvent, localEvent);
         }
+    }
+
+    private void send(GeoWebCacheEvent localEvent) {
+        RemoteGeoWebCacheEvent remoteEvent = mapper.toRemote(localEvent, this, originService());
+        publish(localEvent, remoteEvent);
     }
 
     private @NonNull String originService() {
