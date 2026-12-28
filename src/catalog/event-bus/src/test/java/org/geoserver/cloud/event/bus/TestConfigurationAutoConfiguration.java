@@ -65,7 +65,7 @@ public class TestConfigurationAutoConfiguration implements InitializingBean, App
     }
 
     @Bean
-    XStreamPersisterFactory xStreamPersisterFactory() {
+    XStreamPersisterFactory xstreamPersisterFactory() {
         return new XStreamPersisterFactory();
     }
 
